@@ -36,7 +36,7 @@ function RegistrationSummary({profile}) {
   const details = profile?.details;
   if (!details) return null;
   const fields = [
-    ['Club', details.club], ['Age', details.age], ['Cricketing profile', details.role],
+    ...(profile.contact ? [['Phone', details.phone], ['Wicket keeper', details.keeper]] : [['Club', details.club]]), ['Age', details.age], ['Cricketing profile', details.role],
     ['Batting profile', details.batting], ['Bowling profile', details.bowling]
   ];
   return <article className="registration-summary" aria-label="Selected player details">
@@ -47,16 +47,19 @@ function RegistrationSummary({profile}) {
   </article>;
 }
 
-export default function PlayerStatsEditor({eventCode, tournament}) {
+export default function PlayerStatsEditor({eventCode, tournament, profileView}) {
   const [bookingId,setBookingId] = useState('');
   const [session,setSession] = useState('');
   const [profiles,setProfiles] = useState([]);
   const [id,setId] = useState('');
+  const [contact,setContact] = useState({});
+  const selected = profiles.find(p => p.id === id);
   const [stats,setStats] = useState({});
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   function select(profile) {
     setId(profile?.id || '');
+    setContact(profile?.contact || {});
     setStats(profile?.stats || {});
   }
   async function submit(e) {
@@ -66,17 +69,29 @@ export default function PlayerStatsEditor({eventCode, tournament}) {
     setMessage('');
     try {
       let payload;
-      if (session) {
+      if (session && profileView) {
+        const changes = {};
+        if (contact.link !== selected.contact.link || e.nativeEvent.submitter?.value === 'retry') changes.link = contact.link.trim();
+        if (contact.club !== selected.contact.club) changes.club = contact.club.trim();
+        if (!Object.keys(changes).length) { setMessage('No changes to save.'); return; }
+        payload = {action:'savePlayerContact', session, profileId:id, changes};
+      } else if (session) {
         const original = profiles.find(p => p.id === id).stats;
         const changes = Object.fromEntries(Object.entries(stats).filter(([k,v])=>v !== original[k]));
         if (!Object.keys(changes).length) { setMessage('No changes to save.'); return; }
         payload = {action:'saveCareerStats',session,profileId:id,stats:changes};
       } else {
-        payload = {action:'lookupCareerBooking',bookingId:bookingId.trim()};
+        payload = {action:profileView ? 'lookupPlayerContact' : 'lookupCareerBooking',bookingId:bookingId.trim()};
       }
       const result = await apiPost({...payload,eventCode});
       if (result.error) throw Error(result.error);
-      if (session) {
+      if (session && profileView) {
+        if (!result.success) throw Error('Unable to save player details.');
+        const updated = {link:contact.link.trim(), club:contact.club.trim()};
+        setContact(updated);
+        setProfiles(profiles.map(p => p.id === id ? {...p,contact:updated} : p));
+        setMessage(result.queued ? 'Saved. CricHeroes lookup queued. Look up your booking again later for updated stats.' : 'Player details saved.');
+      } else if (session) {
         setProfiles(profiles.map(p=>p.id === id ? {...p,stats} : p));
         try {
           await refreshAuctionStats(eventCode, profiles.find(p=>p.id===id), payload.stats);
@@ -86,6 +101,8 @@ export default function PlayerStatsEditor({eventCode, tournament}) {
         }
       } else {
         if (!result.session || !result.profiles?.length) throw Error('Unable to load registration.');
+        if (profileView && result.profiles.length !== 1) throw Error('Duplicate booking ID. Contact the event organiser.');
+        if (profileView && !result.profiles[0].contact?.hasOwnProperty('club')) throw Error('Profile service needs an update. Contact the organiser.');
         setSession(result.session);
         setProfiles(result.profiles);
         select(result.profiles.length === 1 ? result.profiles[0] : null);
@@ -96,15 +113,36 @@ export default function PlayerStatsEditor({eventCode, tournament}) {
   }
   return <main className="glass-panel career-editor">
     <EventBanner event={tournament} className="career-event-banner" />
-    <h1>Update career statistics</h1><p>{eventCode}</p>
+    <h1>{profileView ? 'Update player profile' : 'Update career statistics'}</h1><p>{eventCode}</p>
     <form onSubmit={submit}><fieldset disabled={busy}>
       {!session && <label>Booking ID<input type="text" maxLength={150} required value={bookingId} onChange={e=>setBookingId(e.target.value)} /></label>}
-      {session && <label>Player profile<select value={id} onChange={e=>{ select(profiles.find(p=>p.id===e.target.value)); setMessage(''); }}>
+      {session && !profileView && <label>Player profile<select value={id} onChange={e=>{ select(profiles.find(p=>p.id===e.target.value)); setMessage(''); }}>
         <option value="">Choose a registration</option>{profiles.map((p,i)=><option key={p.id} value={p.id}>{p.name} · {p.booking || 'Registration '+(i+1)}</option>)}
       </select></label>}
       {id && <RegistrationSummary key={id} profile={profiles.find(p=>p.id === id)} />}
-      {id && Object.entries(groups).map(([group,fields])=><section key={group}><h2>{group}</h2><div>{fields.map(key=><label key={key}>{labels[key] || key}<input type="number" min="0" step={labels[key] || key==='Economy' ? 'any' : '1'} value={stats[key] ?? ''} onChange={e=>setStats({...stats,[key]:e.target.value})}/></label>)}</div></section>)}
-      <button type="submit" className="btn btn-primary" disabled={busy || Boolean(session && !id)}>{session ? 'Save statistics' : 'Find registration'}</button>
+      {id && profileView && <section>
+        <label>CricHeroes profile link
+          <input type="url" maxLength={500} value={contact.link || ''}
+            placeholder="https://cricheroes.com/player-profile/12345/cricket-player/stats"
+            onChange={e=>{setContact({...contact,link:e.target.value});setMessage('');}} />
+        </label>
+        <label>Club name
+          <input type="text" maxLength={100} value={contact.club || ''}
+            onChange={e=>{setContact({...contact,club:e.target.value});setMessage('');}} />
+        </label>
+        <div className="profile-records">
+          {Object.entries(groups).map(([group,fields])=><article key={group}>
+            <h3>{group}</h3>
+            <dl>{fields.map(key=><div key={key}>
+              <dt>{labels[key] || key}</dt><dd>{stats[key] === '' ? '—' : stats[key] ?? '—'}</dd>
+            </div>)}</dl>
+          </article>)}
+        </div>
+      </section>}
+      {id && !profileView && Object.entries(groups).map(([group,fields])=><section key={group}><h2>{group}</h2><div>{fields.map(key=><label key={key}>{labels[key] || key}<input type="number" min="0" step={labels[key] || key==='Economy' ? 'any' : '1'} value={stats[key] ?? ''} onChange={e=>setStats({...stats,[key]:e.target.value})}/></label>)}</div></section>)}
+      <button type="submit" className="btn btn-primary" disabled={busy || Boolean(session && !id)}>{session ? (profileView ? 'Save changes' : 'Save statistics') : 'Find registration'}</button>
+      {profileView && selected?.contact.link && contact.link === selected.contact.link && contact.club === selected.contact.club &&
+        <button type="submit" value="retry" className="btn btn-outline">Retry CricHeroes sync</button>}
       {session && <button type="button" className="btn btn-outline" onClick={()=>{setSession('');setBookingId('');select(null);setProfiles([]);setMessage('');}}>Finish</button>}
     </fieldset></form><p role="status">{message}</p></main>;
 }

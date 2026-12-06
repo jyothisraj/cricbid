@@ -185,6 +185,13 @@ function doPost(e) {
       case 'importPlayers':
         result = importPlayers(data);
         break;
+      case 'failCricStats':
+      case 'claimCricStats':
+      case 'completeCricStats':
+        result = statsWorker(data);
+        break;
+      case 'lookupPlayerContact':
+      case 'savePlayerContact':
       case 'lookupCareerBooking':
       case 'saveCareerStats':
         result = playerCareerRequest(data);
@@ -1532,41 +1539,96 @@ const careerFields = [
   ['Catches'], ['Runouts', 'Run Outs']
 ];
 function careerKey(key) { return String(key).toLowerCase().replace(/[\s_-]/g, ''); }
-function playerCareerRequest(data) {
+function statsWorker(data) {
+  const store = PropertiesService.getScriptProperties();
+  const secret = store.getProperty('CRIC_WORKER_KEY');
+  if (!secret || secret !== data.secret) throw Error('Invalid worker key.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (data.action === 'completeCricStats' || data.action === 'failCricStats') {
+      if (!String(data.key).startsWith('cricJob:')) throw Error('Invalid job.');
+      const job = JSON.parse(store.getProperty(data.key) || 'null');
+      if (!job || !job.lease || job.lease !== data.lease) throw Error('Job expired.');
+      const failed = data.action === 'failCricStats';
+      const result = playerCareerRequest({eventCode:job.event,stats:data.stats,failed},job);
+      SpreadsheetApp.flush();
+      if (failed && !result.discarded) {
+        // Keep the retry delay, but invalidate the failed attempt.
+        delete job.lease;
+        store.setProperty(data.key, JSON.stringify(job));
+      } else {
+        store.deleteProperty(data.key);
+      }
+      return result;
+    }
+    for (const [key,raw] of Object.entries(store.getProperties())) {
+      if (!key.startsWith('cricJob:')) continue;
+      const job = JSON.parse(raw);
+      if (job.until > Date.now()) continue;
+      job.until = Date.now() + 300000;
+      job.lease = Utilities.getUuid();
+      store.setProperty(key, JSON.stringify(job));
+      return {job:{key,lease:job.lease,link:job.link}};
+    }
+    return {job:null};
+  } finally { lock.releaseLock(); }
+}
+
+function playerCareerRequest(data, job) {
   const event = String(data.eventCode || '').trim().toUpperCase();
   if (!/^[A-Z0-9_-]+$/.test(event)) throw Error('Invalid event.');
   const cache = CacheService.getScriptCache();
-  const saving = data.action === 'saveCareerStats';
-  const session = saving && JSON.parse(cache.get('career:' + String(data.session).slice(0,80)) || 'null');
+  const contactMode = ['lookupPlayerContact','savePlayerContact'].includes(data.action);
+  const prefix = contactMode ? 'contact:' : 'career:';
+  const saving = !!job || data.action === 'saveCareerStats' || data.action === 'savePlayerContact';
+  const contactColumns = {
+    link: ['CricHeroes Profile Link','CricHeroes URL','CricHeroes Profile','CricHeroes Link','CricHeroes Profile URL','CricHeroes','CricHeros Profile Link'],
+    club: ['Club','Club Name','Cricket Club'],
+    phone: ['Mobile Number','Mobile','Phone','Phone Number','Contact Number']
+  };
+  const session = job || saving && JSON.parse(cache.get(prefix + String(data.session).slice(0,80)) || 'null');
   if (saving && (!session || session.event !== event)) throw Error('Session expired. Enter your booking ID again.');
   const bookingId = String((saving ? session.bookingId : data.bookingId) || '').trim();
   if (!bookingId || bookingId.length > 150) throw Error('Enter a valid booking ID.');
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('Attendee List') || ss.getSheetByName('AttendeeList') || ss.getSheetByName('Players') || ss.getSheets()[0];
   const lock = LockService.getScriptLock();
-  if (saving) lock.waitLock(10000);
+  if (saving && !job) lock.waitLock(10000);
   try {
     const [headers, ...rows] = sheet.getDataRange().getDisplayValues();
     const keys = headers.map(careerKey);
     const col = (...aliases) => keys.findIndex(key => aliases.map(careerKey).includes(key));
+    const contactIndex = key => contactColumns[key].map(alias => keys.indexOf(careerKey(alias))).find(i => i >= 0);
+    const bookingIndex = keys.includes('bookingid') ? keys.indexOf('bookingid') : col('id');
     const profiles = [];
     const tournament = saving ? null : getEvents().events.find(item => item.eventCode === event);
     rows.forEach((row, index) => {
       if ((String(row[col('eventcode','event')] || 'ESL2026').trim().toUpperCase()) !== event ||
-          String(row[col('bookingid','id')] || '').trim() !== bookingId) return;
+          String(row[bookingIndex] || '').trim() !== bookingId) return;
       const name = row[col('name','playername','player')];
-      const booking = row[col('bookingid','id')] || '';
+      const booking = row[bookingIndex] || '';
       const stats = {};
       careerFields.forEach(([label,...aliases]) => { stats[label] = row[col(label,...aliases)] || ''; });
       const profile = {id: JSON.stringify([index+2,name,booking]), name, booking, stats, row: index+2};
       if (!saving) {
         const read = (...aliases) => aliases.map(alias => row[keys.indexOf(careerKey(alias))]).find(v => v && v.trim()) || '';
+        if (contactMode) {
+          profile.contact = {
+            link: row[contactIndex('link')] || '',
+            club: row[contactIndex('club')] || ''
+          };
+        }
         const batting = playerHand(read('Batting Profile','Batting Style'));
         const position = read('Batting position','Batting Order','Position');
         const bowling = playerHand(read('Bowling Profile','Bowling Style'));
         const dobCol = col('Date of Birth','DOB','Birth Date');
         const dob = dobCol < 0 ? '' : formatDate(sheet.getRange(index+2,dobCol+1).getValue());
         profile.details = {
+          ...(contactMode ? {
+            phone: row[contactIndex('phone')] || '',
+            keeper: /^(yes|y|true|1)$/i.test(read('Are you a wicket keeper?', 'Are you a wicket keeper', 'Wicket keeper','WK').trim()) ? 'Yes' : 'No'
+          } : {}),
           photo: read('Photo','Photo URL','Player Photo','Profile Photo','Image','Picture','Avatar','Drive View URL'),
           club: read('Club','Club Name','Cricket Club'),
           age: playerAge(dob,tournament) || read('Age'),
@@ -1579,13 +1641,65 @@ function playerCareerRequest(data) {
     if (!saving) {
       if (!profiles.length) throw Error('No registration matches this booking ID for this event.');
       const token = Utilities.getUuid() + Utilities.getUuid();
-      cache.put('career:' + token,JSON.stringify({event,bookingId,ids:profiles.map(p=>p.id)}),900);
+      cache.put(prefix + token,JSON.stringify({event,bookingId,ids:profiles.map(p=>p.id)}),900);
       return {session:token,profiles:profiles.map(({row,...profile})=>profile)};
     }
-    const profile = profiles.find(p => p.id === data.profileId && session.ids.includes(p.id));
+    const profile = job ? profiles.find(p => p.name === job.name) :
+      profiles.find(p => p.id === data.profileId && session.ids.includes(p.id));
+    if (job && (!profile || profiles.length !== 1 || rows[profile.row-2][contactIndex('link')] !== job.link)) {
+      return {discarded:true};
+    }
     if (!profile) throw Error('Registration changed. Enter your booking ID again.');
+    function setSyncStatus(status) {
+      const header = 'CricHeroes Sync Status';
+      let index = col(header);
+      if (index < 0) {
+        index = sheet.getLastColumn();
+        if (index >= sheet.getMaxColumns()) sheet.insertColumnAfter(index);
+        sheet.getRange(1,index+1).setValue(header);
+        keys[index] = careerKey(header);
+      }
+      sheet.getRange(profile.row,index+1).setValue(status);
+    }
+    if (job && data.failed) {
+      setSyncStatus('error');
+      return {success:true};
+    }
+    if (contactMode) {
+      const changes = Object.entries(data.changes || {});
+      if (!changes.length) throw Error('Choose a profile field to update.');
+      for (const [key,value] of changes) {
+        if (!['link','club'].includes(key) || typeof value !== 'string') throw Error('Invalid profile field.');
+        if (key === 'link' && value && (value.length > 500 ||
+            !/^https:\/\/(?:(?:www\.)?cricheroes\.com\/player-profile\/\d+(?:\/[\w.%@~-]+){0,2}|chshare\.link\/player\/[\w-]+)\/?(?:[?#][^\s]*)?$/i.test(value))) {
+          throw Error('Enter a CricHeroes player profile or player share link.');
+        }
+        if (key === 'club' && (value.length > 100 || /^\s*=|[\r\n]/.test(value))) throw Error('Invalid club name.');
+      }
+      if (profiles.length !== 1) throw Error('Duplicate booking ID. Contact the organiser.');
+      const queued = Boolean(data.changes.link);
+      if ('link' in data.changes) {
+        const store = PropertiesService.getScriptProperties();
+        const key = 'cricJob:' + JSON.stringify([event,bookingId]);
+        if (queued) store.setProperty(key,JSON.stringify({event,bookingId,name:profile.name,link:data.changes.link}));
+        else store.deleteProperty(key);
+      }
+      for (const [key,value] of changes) {
+        let index = contactIndex(key);
+        if (index === undefined) {
+          index = sheet.getLastColumn();
+          const header = contactColumns[key][0];
+          sheet.getRange(1,index+1).setValue(header);
+          keys[index] = careerKey(header);
+        }
+        sheet.getRange(profile.row,index+1).setNumberFormat('@').setValue(value);
+      }
+      if ('link' in data.changes) setSyncStatus(queued ? 'pending' : '');
+      SpreadsheetApp.flush();
+      return {success:true,queued};
+    }
     const fields = Object.entries(data.stats || {});
-    if (!fields.length) throw Error('Choose a statistic to update.');
+    if (!fields.length || (job && fields.some(([,value]) => value === ''))) throw Error('Missing statistics.');
     for (const [key,value] of fields) {
       const decimal = ['SR','Avg','Economy'].includes(key);
       if (!careerFields.some(([label])=>label===key) || typeof value !== 'string' ||
@@ -1601,8 +1715,12 @@ function playerCareerRequest(data) {
       }
       sheet.getRange(profile.row,index+1).setValue(value === '' ? '' : Number(value));
     }
+    if (job) {
+      SpreadsheetApp.flush();
+      setSyncStatus('synced');
+    }
     return {success:true};
-  } finally { if (saving) lock.releaseLock(); }
+  } finally { if (saving && !job) lock.releaseLock(); }
 }
 
 function readImportFile(filename, encoded) {

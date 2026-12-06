@@ -7,7 +7,7 @@ import PlayerStatsEditor from './pages/PlayerStatsEditor';
 import Admin from './pages/Admin';
 import { getDb } from './services/api';
 
-function AuctionScreen({ eventCode, teamView, playersView, statsView, onNavigate }) {
+function AuctionScreen({ eventCode, teamView, playersView, statsView, profileView, onNavigate }) {
   const [event, setEvent] = useState(null);
   useEffect(() => {
     let active = true;
@@ -25,7 +25,7 @@ function AuctionScreen({ eventCode, teamView, playersView, statsView, onNavigate
       if (ref) ref.off('value', update);
     };
   }, [eventCode]);
-  if (statsView) return <PlayerStatsEditor eventCode={eventCode} tournament={event} />;
+  if (statsView || profileView) return <PlayerStatsEditor profileView={profileView} eventCode={eventCode} tournament={event} />;
   if (playersView) return <PlayerExplorer eventCode={eventCode} tournament={event} onNavigate={onNavigate} />;
   if (!event) return <p>Loading auction…</p>;
   if (teamView && event.auctionMode !== 'offline') return <TeamLogin tournament={event} eventCode={eventCode} onNavigate={onNavigate} />;
@@ -107,6 +107,8 @@ export default function App() {
     pageContent = <AuctionScreen key={paramEventCode} teamView eventCode={paramEventCode} onNavigate={navigate} />;
   } else if (route === 'spectator' || route === 'public-dashboard' || route === 'dashboard') {
     pageContent = <AuctionScreen key={paramEventCode} eventCode={paramEventCode} onNavigate={navigate} />;
+  } else if (route === 'player-profile' && segments[1]) {
+    pageContent = <AuctionScreen profileView key={paramEventCode} eventCode={paramEventCode.toUpperCase()} />;
   } else if (route === 'player' && segments[1]) {
     pageContent = <AuctionScreen statsView key={paramEventCode} eventCode={paramEventCode.toUpperCase()} />;
   } else if (route === 'players') {

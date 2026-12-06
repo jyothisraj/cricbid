@@ -315,3 +315,23 @@ label {
 .registration-summary dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr)); gap:10px 16px; margin:10px 0 0; }
 .registration-summary dt { font-size:.8rem; color:var(--slate-400); }
 .registration-summary dd { margin:2px 0 0; overflow-wrap:anywhere; }
+
+.career-editor section > .profile-records { grid-template-columns: repeat(auto-fit,minmax(min(260px,100%),1fr)); gap: 12px; margin-top: 20px; }
+.profile-records article { padding: 16px; border: 1px solid var(--border-subtle); border-radius: 12px; }
+.profile-records h3 { font-size: 1rem; margin: 0 0 12px; }
+.profile-records dl { display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; margin: 0; }
+.profile-records dt { font-size: .8rem; color: var(--slate-400); }
+.profile-records dd { margin: 2px 0 0; font-weight: 700; }
+.career-editor input, .career-editor select {
+  color-scheme: dark;
+  background: #111827;
+  color: #f8fafc;
+  caret-color: #f8fafc;
+}
+.career-editor input::placeholder { color: #94a3b8; opacity: 1; }
+.career-editor input:focus, .career-editor select:focus {
+  background: #172033;
+  color: #fff;
+  outline: 2px solid #a5b4fc;
+  outline-offset: 2px;
+}

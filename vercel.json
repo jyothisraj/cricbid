@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/player-profile/:eventCode", "destination": "/index.html" },
     { "source": "/player/:eventCode", "destination": "/index.html" }
   ]
 }
