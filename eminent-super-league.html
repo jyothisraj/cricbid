@@ -1126,7 +1126,7 @@
             return bowlingStatKeys.some(k => key === k);
         }
 
-        function isFieldingStat(h) { return /^(catches|run[\s_-]*outs?)$/i.test(h.trim()); }
+        function isFieldingStat(h) { return /^(catches|stumpings|run[\s_-]*outs?)$/i.test(h.trim()); }
 
         function isStatField(header) {
             return isBattingStat(header) || isBowlingStat(header) || isFieldingStat(header);

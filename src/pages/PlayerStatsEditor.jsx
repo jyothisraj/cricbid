@@ -7,7 +7,7 @@ const groups = {
   Career: ['Matches'],
   Batting: ['Runs', "100's", "50's", "30's", 'SR', 'Avg'],
   Bowling: ['Wickets','5 Wkts','3 Wkts','Economy'],
-  Fielding: ['Catches','Runouts']
+  Fielding: ['Catches','Runouts','Stumpings']
 };
 const labels = { SR: 'Strike Rate', Avg: 'Batting Avg' };
 

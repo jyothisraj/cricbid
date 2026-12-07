@@ -42,7 +42,11 @@ async function sync() {
     if (!Object.hasOwn(response, 'job')) throw Error('Unexpected queue response. Check Apps Script deployment.');
     job = response.job;
     if (!job) {
-      await report('No available jobs. Claimed jobs retry after 5 minutes.', 'ON');
+      const messages = [];
+      if (response.waiting) messages.push(response.waiting + ' claimed or waiting to retry.');
+      if (response.blocked) messages.push(response.blocked + ' blocked. Check booking IDs, names, events and profile links.');
+      if (response.waiting === undefined) messages.push('Queue empty. Redeploy Apps Script to check pending sheet rows.');
+      await report(messages.join(' ') || 'No pending profiles to sync.', response.blocked ? '!' : 'ON');
       return;
     }
     player = new URL(job.link).pathname.split('/')[2];

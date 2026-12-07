@@ -9,12 +9,15 @@
       Wickets:['wickets','wkts'], '5 Wkts':['5w','5wkts','5wickets','5whauls'],
       '3 Wkts':['3w','3wkts','3wickets','3whauls'], Economy:['econ','economy','eco']
     },
-    fielding: {Catches:['catches'], Runouts:['runouts','runout','runoutseffected']}
+    fielding: {
+      Catches:['catches'], caughtBehind:['caughtbehind'], Stumpings:['stumpings','stumping'],
+      Runouts:['runouts','runout','runoutseffected'], assisted:['assistedrunouts','assistedrunout']
+    }
   };
   const delay = () => new Promise(resolve => setTimeout(resolve, 400));
   const normalize = text => text.toLowerCase().replace(/[^a-z0-9]/g,'');
   const playerId = location.pathname.split('/')[2];
-  const required = {batting:['Matches','Runs','SR'], bowling:['Wickets','Economy'], fielding:['Catches']};
+  const required = {batting:['Matches','Runs','SR'], bowling:Object.keys(sections.bowling), fielding:Object.keys(sections.fielding)};
 
   function elements(root, result = []) {
     for (const el of root.querySelectorAll('*')) {
@@ -42,16 +45,25 @@
 
   function readCards(items, fields) {
     const values = {};
-    for (const {text} of items) {
+    const labels = Object.entries(fields)
+      .flatMap(([key, aliases]) => aliases.map(alias => ({key, alias})))
+      .sort((a,b) => b.alias.length - a.alias.length);
+    for (const {text, el} of items) {
       // Match a whole card, including adjacent spans such as "54" and "30s".
       const compact = text.toLowerCase().replace(/[\s,'’_-]/g, '');
-      for (const [key, aliases] of Object.entries(fields)) {
-        for (const alias of aliases) {
-          if (!compact.endsWith(alias)) continue;
-          const number = compact.slice(0, -alias.length);
-          if (/^\d+(?:\.\d+)?$/.test(number)) values[key] = number;
-        }
+      // A standalone haul label (e.g. "5 Wickets") has no value of its own.
+      const separated = el.children.length === 2
+        ? Array.from(el.children, child => child.innerText?.trim()).join(' ') : text;
+      const parts = separated.match(/^([\d,.]+)\s+(.+)$/s);
+      const exact = parts && labels.find(({alias}) => alias === normalize(parts[2]));
+      if (exact && !labels.some(({alias}) => alias === compact)) {
+        values[exact.key] = parts[1].replace(/,/g, '');
+        continue;
       }
+      const match = labels.find(({alias}) => compact.endsWith(alias));
+      if (!match) continue;
+      const number = compact.slice(0, -match.alias.length);
+      if (/^\d+(?:\.\d+)?$/.test(number)) values[match.key] = number;
     }
     return values;
   }
@@ -66,7 +78,13 @@
       const items = elements(document.body);
       const values = readCards(items, fields);
       if (required[section].every(key => key in values)) {
-        Object.assign(stats, values);
+        if (section === 'fielding') {
+          stats.Catches = String(Number(values.Catches) + Number(values.caughtBehind));
+          stats.Runouts = String(Number(values.Runouts) + Number(values.assisted));
+          stats.Stumpings = values.Stumpings;
+        } else {
+          Object.assign(stats, values);
+        }
         break;
       }
       const tab = findTab(items, section);

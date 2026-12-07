@@ -2540,6 +2540,7 @@ function buildPlayerDetailHtml(player) {
             <div class="pdl-stats-header"><span>&#129508;</span> Fielding Record</div>
             <div class="pdl-stats-tiles" style="grid-template-columns: repeat(2, 1fr);">
                 <div class="pdl-stat-tile"><div class="pdl-stat-icon">&#129508;</div><div class="pdl-stat-value" style="color:#059669;">${esc(_getField(player, 'Catches') || '0')}</div><div class="pdl-stat-label">Catches</div></div>
+                <div class="pdl-stat-tile"><div class="pdl-stat-icon">&#129508;</div><div class="pdl-stat-value" style="color:#059669;">${esc(_getField(player, 'Stumpings') || '0')}</div><div class="pdl-stat-label">Stumpings</div></div>
                 <div class="pdl-stat-tile"><div class="pdl-stat-icon">&#128201;</div><div class="pdl-stat-value" style="color:#0F766E;">${esc(_getField(player, 'Runouts', 'Run Outs', 'Run-outs') || '0')}</div><div class="pdl-stat-label">Runouts</div></div>
             </div>
         </div>
@@ -2602,7 +2603,7 @@ function openTvPlayerModal(playerName) {
         const entry = { header: h, value: val, icon: _icon(h) };
         if (_isBat(h)) battingFields.push(entry);
         else if (_isBowl(h)) bowlingFields.push(entry);
-        else if (/^(catches|run[\s_-]*outs?)$/i.test(h.trim())) fieldingFields.push(entry);
+        else if (/^(catches|stumpings|run[\s_-]*outs?)$/i.test(h.trim())) fieldingFields.push(entry);
         else regularFields.push(entry);
     });
 

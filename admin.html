@@ -1823,6 +1823,7 @@
                     <div class="form-row">
                         <div class="form-group"><label for="pf_catches">Catches</label><input type="number" id="pf_catches" min="0" step="1" placeholder="0" /></div>
                         <div class="form-group"><label for="pf_runouts">Runouts</label><input type="number" id="pf_runouts" min="0" step="1" placeholder="0" /></div>
+                        <div class="form-group"><label for="pf_stumpings">Stumpings</label><input type="number" id="pf_stumpings" min="0" step="1" placeholder="0" /></div>
                     </div>
                 </div>
             </div>
@@ -5188,6 +5189,7 @@ function showAddPlayerView() {
     document.getElementById('pf_threeWickets').value = '';
     document.getElementById('pf_catches').value = '';
     document.getElementById('pf_runouts').value = '';
+    document.getElementById('pf_stumpings').value = '';
     document.getElementById('pf_economy').value = '';
 
     renderPlayerEventSelectors();
@@ -5275,6 +5277,7 @@ function showEditPlayerView(playerName, evCode) {
     document.getElementById('pf_threeWickets').value = player['3 Wkts'] ?? player.threeWickets ?? '';
     document.getElementById('pf_catches').value = player['Catches'] ?? player.catches ?? '';
     document.getElementById('pf_runouts').value = player['Runouts'] ?? player.runouts ?? '';
+    document.getElementById('pf_stumpings').value = player['Stumpings'] ?? player.stumpings ?? '';
     document.getElementById('pf_economy').value = player.Economy || player.economy || '';
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -5704,6 +5707,7 @@ async function addPlayer() {
         '3 Wkts': document.getElementById('pf_threeWickets').value || '0',
         'Catches': document.getElementById('pf_catches').value || '0',
         'Runouts': document.getElementById('pf_runouts').value || '0',
+        'Stumpings': document.getElementById('pf_stumpings').value || '0',
         Economy: economy || '0'
     };
 
@@ -5824,6 +5828,7 @@ async function saveEditPlayer() {
         '3 Wkts': document.getElementById('pf_threeWickets').value || '0',
         'Catches': document.getElementById('pf_catches').value || '0',
         'Runouts': document.getElementById('pf_runouts').value || '0',
+        'Stumpings': document.getElementById('pf_stumpings').value || '0',
         Economy: economy || '0'
     });
 
@@ -6958,6 +6963,7 @@ function buildAdminPlayerDetailHtml(player) {
         const normalized = key.toLowerCase().replace(/[^a-z]/g, '');
         if (normalized === 'catches') return 'Catches';
         if (normalized === 'runout' || normalized === 'runouts') return 'Runouts';
+        if (normalized === 'stumpings') return 'Stumpings';
         return '';
     };
     const values = new Map();
@@ -6967,7 +6973,7 @@ function buildAdminPlayerDetailHtml(player) {
             if (label && value != null && String(value).trim() !== '') values.set(label, String(value));
         }
     }
-    const fielding = ['Catches', 'Runouts'].map(header => ({
+    const fielding = ['Catches', 'Runouts', 'Stumpings'].map(header => ({
         header, value: values.get(header) ?? '0', icon: header === 'Catches' ? '&#129508;' : '&#127919;'
     }));
     playerHeaders.forEach(h => {

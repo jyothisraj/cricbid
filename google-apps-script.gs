@@ -1552,9 +1552,38 @@ const careerFields = [
   ['Matches'], ['Runs'], ["100's", '100s', 'hundreds'], ["50's", '50s', 'fifties'],
   ["30's", '30s', 'thirties'], ['SR', 'Strike Rate'], ['Avg', 'Batting Avg', 'Average'],
   ['Wickets'], ['5 Wkts', '5 Wickets'], ['3 Wkts', '3 Wickets'], ['Economy', 'Econ'],
-  ['Catches'], ['Runouts', 'Run Outs']
+  ['Catches'], ['Runouts', 'Run Outs'], ['Stumpings']
 ];
 function careerKey(key) { return String(key).toLowerCase().replace(/[\s_-]/g, ''); }
+const cricLinkHeaders = ['CricHeroes Profile Link','CricHeroes URL','CricHeroes Profile','CricHeroes Link','CricHeroes Profile URL','CricHeroes','CricHeros Profile Link'];
+
+function pendingSheetJob() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Attendee List') || ss.getSheetByName('AttendeeList') || ss.getSheetByName('Players') || ss.getSheets()[0];
+  const [headers, ...rows] = sheet.getDataRange().getDisplayValues();
+  const keys = headers.map(careerKey);
+  const column = (...names) => keys.findIndex(key => names.includes(key));
+  const linkCol = cricLinkHeaders.map(h => keys.indexOf(careerKey(h))).find(i => i >= 0);
+  const statusCol = column('cricheroessyncstatus');
+  const eventCol = column('eventcode','event');
+  const bookingCol = keys.includes('bookingid') ? keys.indexOf('bookingid') : column('id');
+  const nameCol = column('name','playername','player');
+  const counts = new Map();
+  const candidates = [];
+  for (const row of rows) {
+    const event = (row[eventCol] || 'ESL2026').trim().toUpperCase();
+    const bookingId = (row[bookingCol] || '').trim();
+    const key = 'cricJob:' + JSON.stringify([event,bookingId]);
+    counts.set(key,(counts.get(key) || 0) + 1);
+    const link = row[linkCol] || '';
+    const status = (row[statusCol] || '').trim().toLowerCase();
+    if (status === 'pending' || (!status && link.trim())) {
+      candidates.push({key,job:{event,bookingId,name:row[nameCol],link}});
+    }
+  }
+  return {candidates,counts};
+}
+
 function statsWorker(data) {
   const store = PropertiesService.getScriptProperties();
   const secret = store.getProperty('CRIC_WORKER_KEY');
@@ -1578,16 +1607,37 @@ function statsWorker(data) {
       }
       return result;
     }
-    for (const [key,raw] of Object.entries(store.getProperties())) {
-      if (!key.startsWith('cricJob:')) continue;
-      const job = JSON.parse(raw);
-      if (job.until > Date.now()) continue;
+    function claim(key,job) {
       job.until = Date.now() + 300000;
       job.lease = Utilities.getUuid();
       store.setProperty(key, JSON.stringify(job));
       return {job:{key,lease:job.lease,link:job.link}};
     }
-    return {job:null};
+    const queued = store.getProperties();
+    let waiting = 0;
+    for (const [key,raw] of Object.entries(queued)) {
+      if (!key.startsWith('cricJob:')) continue;
+      const job = JSON.parse(raw);
+      if (job.until > Date.now()) {
+        waiting++;
+        continue;
+      }
+      return claim(key,job);
+    }
+    // Imports and direct sheet edits can leave pending rows without a queue entry.
+    const {candidates,counts} = pendingSheetJob();
+    let blocked = 0;
+    for (const {key,job} of candidates) {
+      if (queued[key]) continue;
+      if (!job.bookingId || job.bookingId.length > 150 || !job.name?.trim() ||
+          !/^[A-Z0-9_-]+$/.test(job.event) || counts.get(key) !== 1 ||
+          !/^https:\/\/(?:(?:www\.)?cricheroes\.com\/player-profile\/\d+|chshare\.link\/player\/[\w-]+)/i.test(job.link.trim())) {
+        blocked++;
+        continue;
+      }
+      return claim(key,job);
+    }
+    return {job:null,waiting,blocked};
   } finally { lock.releaseLock(); }
 }
 
@@ -1599,7 +1649,7 @@ function playerCareerRequest(data, job) {
   const prefix = contactMode ? 'contact:' : 'career:';
   const saving = !!job || data.action === 'saveCareerStats' || data.action === 'savePlayerContact';
   const contactColumns = {
-    link: ['CricHeroes Profile Link','CricHeroes URL','CricHeroes Profile','CricHeroes Link','CricHeroes Profile URL','CricHeroes','CricHeros Profile Link'],
+    link: cricLinkHeaders,
     club: ['Club','Club Name','Cricket Club'],
     phone: ['Mobile Number','Mobile','Phone','Phone Number','Contact Number']
   };

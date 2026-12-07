@@ -36,7 +36,7 @@ const statAliases = {
   SR: ['SR','Strike Rate'], Avg: ['Avg','Average','Batting Avg','Batting Average'],
   Wickets: ['Wickets'], '5 Wkts': ['5 Wkts','5 wickets','fiveWickets'],
   '3 Wkts': ['3 Wkts','3 wickets','threeWickets'], Economy: ['Economy','Econ','Economy Rate'],
-  Catches: ['Catches'], Runouts: ['Runouts','Run Outs']
+  Catches: ['Catches'], Runouts: ['Runouts','Run Outs'], Stumpings: ['Stumpings']
 };
 
 function useCareerStats(player, eventCode) {
@@ -283,7 +283,8 @@ export default function PlayerProfileCard({ player, eventCode, tournament, liveD
             ['5 Wkts', fiveWkts || '0', '#EF4444'], ['3 Wkts', threeWkts || '0', '#F97316']
           ] },
           { title: 'Fielding Record', icon: '🧤', accent: '#6EE7B7', tiles: [
-            ['Catches', stats.Catches || '0', '#34D399'], ['Runouts', stats.Runouts || '0', '#5EEAD4']
+            ['Catches', stats.Catches || '0', '#34D399'], ['Runouts', stats.Runouts || '0', '#5EEAD4'],
+            ['Stumpings', stats.Stumpings || '0', '#6EE7B7']
           ] }
         ].map(({ title, icon, accent, tiles }) => (
         <div key={title} style={{
