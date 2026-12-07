@@ -335,3 +335,9 @@ label {
   outline: 2px solid #a5b4fc;
   outline-offset: 2px;
 }
+
+.registration-summary { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.registration-summary dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (max-width:480px) {
+  .registration-summary { grid-template-columns:minmax(0,1fr); }
+}

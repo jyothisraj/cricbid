@@ -1731,6 +1731,12 @@
                 </div>
             </div>
 
+            <div class="form-group">
+                <label for="pf_cricLink">CricHeroes profile link</label>
+                <input type="url" id="pf_cricLink" placeholder="https://cricheroes.com/player-profile/12345/cricket-player/stats">
+                <button type="button" id="pf_cricSync" class="btn btn-outline" onclick="syncAdminPlayer()">Sync</button>
+                <span id="pf_cricStatus" role="status"></span>
+            </div>
             <!-- Row 4: Cricket Skills & Roles -->
             <div style="margin:20px 0 10px 0;padding-top:14px;border-top:1px solid var(--border);">
                 <h4 style="margin:0 0 12px 0;font-size:0.95rem;color:var(--slate-800);display:flex;align-items:center;gap:6px;">
@@ -5147,6 +5153,9 @@ function showAddPlayerView() {
     document.getElementById('btnSubmitAddPlayer').style.display = 'inline-block';
     document.getElementById('btnSubmitSavePlayer').style.display = 'none';
 
+    document.getElementById('pf_cricLink').value = '';
+    document.getElementById('pf_cricSync').hidden = true;
+    document.getElementById('pf_cricStatus').textContent = '';
     document.getElementById('pf_origName').value = '';
     document.getElementById('pf_origEventCode').value = '';
     document.getElementById('pf_name').value = '';
@@ -5207,6 +5216,9 @@ function showEditPlayerView(playerName, evCode) {
     document.getElementById('btnSubmitAddPlayer').style.display = 'none';
     document.getElementById('btnSubmitSavePlayer').style.display = 'inline-block';
 
+    document.getElementById('pf_cricLink').value = player['CricHeroes Profile Link'] || player['CricHeroes URL'] || '';
+    document.getElementById('pf_cricSync').hidden = false;
+    setAdminSyncStatus(player['CricHeroes Sync Status']);
     document.getElementById('pf_origName').value = pName;
     document.getElementById('pf_origEventCode').value = pEvCode;
     document.getElementById('pf_name').value = pName;
@@ -5263,6 +5275,34 @@ function showEditPlayerView(playerName, evCode) {
     document.getElementById('pf_economy').value = player.Economy || player.economy || '';
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function setAdminSyncStatus(status) {
+    const value = String(status || '').toLowerCase();
+    document.getElementById('pf_cricSync').textContent = ['success','synced','error'].includes(value) ? 'Resync' : 'Sync';
+    document.getElementById('pf_cricStatus').textContent = value;
+}
+
+async function syncAdminPlayer() {
+    const button = document.getElementById('pf_cricSync');
+    const eventCode = document.getElementById('pf_eventCode').value;
+    const bookingId = document.getElementById('pf_bookingId').value.trim();
+    const link = document.getElementById('pf_cricLink').value.trim();
+    if (!bookingId || !link) return toast('Booking ID and CricHeroes link are required.', 'warning');
+    button.disabled = true;
+    try {
+        const lookup = await apiPost({action:'lookupPlayerContact',eventCode,bookingId});
+        if (lookup.error) throw Error(lookup.error);
+        const profile = lookup.profiles?.find(p => p.name === document.getElementById('pf_origName').value);
+        if (!profile || lookup.profiles.length !== 1) throw Error('Save the registration first and verify its unique booking ID.');
+        const result = await apiPost({action:'savePlayerContact',eventCode,session:lookup.session,profileId:profile.id,changes:{link}});
+        if (result.error || !result.queued) throw Error(result.error || 'Unable to queue sync.');
+        const player = allPlayers.find(p => getPlayerName(p) === profile.name && getPlayerEventCode(p) === eventCode);
+        if (player) { player['CricHeroes Profile Link'] = link; player['CricHeroes Sync Status'] = 'pending'; }
+        setAdminSyncStatus('pending');
+        toast('Link saved. Statistics sync queued.', 'success');
+    } catch (error) { toast(error.message, 'error'); }
+    finally { button.disabled = false; }
 }
 
 function updatePlayerFormBadgeAndHint(evCode) {
@@ -5615,6 +5655,7 @@ async function addPlayer() {
     const economy = document.getElementById('pf_economy').value;
 
     const newPlayer = {
+        'CricHeroes Profile Link': document.getElementById('pf_cricLink').value.trim(),
         EventCode: targetEvent,
         eventCode: targetEvent,
         Name: name,
@@ -5681,7 +5722,13 @@ async function addPlayer() {
     }
 
     // 3. Google Apps Script sync (clean Drive URL in Sheet, never raw base64)
-    apiPost(Object.assign({ action: 'addPlayer' }, newPlayer, { Photo: sheetPhotoVal, photoUrl: sheetPhotoVal })).catch(() => {});
+    try {
+        const saved = await apiPost(Object.assign({ action: 'addPlayer' }, newPlayer, { Photo: sheetPhotoVal, photoUrl: sheetPhotoVal }));
+        if (saved.error) throw Error(saved.error);
+    } catch (error) {
+        toast('Registration sheet save failed: ' + error.message, 'error');
+        return;
+    }
 
     toast(`Player "${name}" added successfully!`, 'success');
     showPlayersListView();
@@ -5729,6 +5776,7 @@ async function saveEditPlayer() {
     const economy = document.getElementById('pf_economy').value;
 
     const updated = Object.assign({}, allPlayers[pIdx], {
+        'CricHeroes Profile Link': document.getElementById('pf_cricLink').value.trim(),
         EventCode: targetEvent,
         eventCode: targetEvent,
         Name: name,
@@ -5796,7 +5844,13 @@ async function saveEditPlayer() {
         }
     }
 
-    apiPost(Object.assign({ action: 'updatePlayer', origName: origName, origEventCode: origEventCode }, updated, { Photo: sheetPhotoVal, photoUrl: sheetPhotoVal })).catch(() => {});
+    try {
+        const saved = await apiPost(Object.assign({ action: 'updatePlayer', origName: origName, origEventCode: origEventCode }, updated, { Photo: sheetPhotoVal, photoUrl: sheetPhotoVal }));
+        if (saved.error) throw Error(saved.error);
+    } catch (error) {
+        toast('Registration sheet save failed: ' + error.message, 'error');
+        return;
+    }
 
     toast(`Player "${name}" updated successfully!`, 'success');
     showPlayersListView();

@@ -20,15 +20,17 @@ async function resolveProfile(tabId, link) {
   if (direct) return direct[0] + '/stats';
   if (!/^https:\/\/chshare\.link\/player\/[\w-]+/i.test(link)) throw Error('Unsupported player URL.');
   await chrome.tabs.update(tabId, {url:link});
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 30; i++) {
     await pause(700);
     const tab = await chrome.tabs.get(tabId);
     const profile = pattern.exec(tab.url);
     if (profile) return profile[0] + '/stats';
     if (tab.status === 'complete' && tab.url?.startsWith('https://chshare.link/')) {
+      // A redirect may replace the share document during script injection.
       const [entry] = await chrome.scripting.executeScript({
         target:{tabId}, func:() => Array.from(document.links, a => a.href)
-      });
+      }).catch(() => []);
+      if (!entry?.result) continue;
       const match = entry.result.map(url => pattern.exec(url)).find(Boolean);
       if (match) return match[0] + '/stats';
     }
@@ -69,31 +71,41 @@ async function sync() {
     }
     player = new URL(job.link).pathname.split('/')[2];
     await report('Reading profile ' + player, '...');
-    const direct = new URL(job.link).pathname.startsWith('/player-profile/');
-    const openTabs = direct ? await chrome.tabs.query({
+    const link = job.link.trim().replace(/,+$/, '');
+    if (new URL(link).hostname === 'chshare.link') {
+      ownedTab = (await chrome.tabs.create({active:false})).id;
+    }
+    const url = await resolveProfile(ownedTab, link);
+    player = new URL(url).pathname.split('/')[2];
+    const isStats = address => {
+      if (!address) return false;
+      const parsed = new URL(address);
+      return /^https:\/\/(www\.)?cricheroes\.com$/.test(parsed.origin) &&
+        /^\/player-profile\/\d+\/[^/]+\/stats\/?$/i.test(parsed.pathname) &&
+        parsed.pathname.split('/')[2] === player;
+    };
+    const openTabs = await chrome.tabs.query({
       url:['https://cricheroes.com/player-profile/*','https://www.cricheroes.com/player-profile/*']
-    }) : [];
-    const matching = openTabs.filter(tab => {
-      const path = new URL(tab.url).pathname.split('/');
-      return path[2] === player && path[4] === 'stats' && !tab.discarded;
     });
+    const matching = openTabs.filter(tab => isStats(tab.url) && !tab.discarded);
     const existing = matching.find(tab => tab.active) || matching[0];
     if (existing) {
       tabId = existing.id;
     } else {
-      ownedTab = (await chrome.tabs.create({active:false})).id;
+      if (!ownedTab) ownedTab = (await chrome.tabs.create({active:false})).id;
       tabId = ownedTab;
+      await chrome.tabs.update(tabId, {url});
     }
-    const url = await resolveProfile(tabId, job.link);
-    if (!existing) await chrome.tabs.update(tabId, {url});
-    for (let i = 0; i < 25; i++) {
+    let loaded;
+    for (let i = 0; i < 35; i++) {
       await pause(600);
       const tab = await chrome.tabs.get(tabId);
-      if (tab.status === 'complete' && tab.url?.split('/')[4] === new URL(url).pathname.split('/')[2]) break;
+      if (tab.status === 'complete' && isStats(tab.url)) {
+        loaded = new URL(tab.url);
+        break;
+      }
     }
-    const loaded = new URL((await chrome.tabs.get(tabId)).url);
-    if (loaded.pathname.split('/')[2] !== new URL(url).pathname.split('/')[2] ||
-        !loaded.pathname.startsWith('/player-profile/')) throw Error('Unexpected player page.');
+    if (!loaded) throw Error('Stats page did not load for player ' + player);
     const [entry] = await chrome.scripting.executeScript({
       target:{tabId}, files:['read.js']
     });
