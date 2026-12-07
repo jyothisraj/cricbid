@@ -41,7 +41,13 @@ function RegistrationSummary({profile}) {
   ];
   return <article className="registration-summary" aria-label="Selected player details">
     <ImageWithFallback src={details.photo} alt={profile.name} containerStyle={{width:'100%',height:'auto',aspectRatio:'1',borderRadius:10,background:'var(--border-subtle)'}} />
-    <div><h2>{profile.name}</h2>
+    <div>
+      <div style={{display:'flex', alignItems:'baseline', flexWrap:'wrap', gap:8}}>
+        <h2 style={{overflowWrap:'anywhere'}}>{profile.name}</h2>
+        {!window.PlayerCategories.isAuctionActive(details) && (
+          <strong style={{marginLeft:'auto', color:'#ff6262', fontWeight:800}}>Reserved</strong>
+        )}
+      </div>
       <dl>{fields.map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value || '\u2014'}</dd></div>)}</dl>
     </div>
   </article>;

@@ -1,3 +1,4 @@
+importScripts('navigation.js');
 const endpoint = 'https://script.google.com/macros/s/AKfycbwVkHFXM12VoUmXL07p5DhJTb_FrtpMr7jB2mgrwIKObmWtzK1CfLBWM4mb3ISEhl60-Q/exec';
 const session = chrome.storage.session;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -14,30 +15,6 @@ async function api(secret, action, payload = {}) {
   return result;
 }
 
-async function resolveProfile(tabId, link) {
-  const pattern = /^https:\/\/(?:www\.)?cricheroes\.com\/player-profile\/(\d+)\/([^/?#]+)/i;
-  const direct = pattern.exec(link);
-  if (direct) return direct[0] + '/stats';
-  if (!/^https:\/\/chshare\.link\/player\/[\w-]+/i.test(link)) throw Error('Unsupported player URL.');
-  await chrome.tabs.update(tabId, {url:link});
-  for (let i = 0; i < 30; i++) {
-    await pause(700);
-    const tab = await chrome.tabs.get(tabId);
-    const profile = pattern.exec(tab.url);
-    if (profile) return profile[0] + '/stats';
-    if (tab.status === 'complete' && tab.url?.startsWith('https://chshare.link/')) {
-      // A redirect may replace the share document during script injection.
-      const [entry] = await chrome.scripting.executeScript({
-        target:{tabId}, func:() => Array.from(document.links, a => a.href)
-      }).catch(() => []);
-      if (!entry?.result) continue;
-      const match = entry.result.map(url => pattern.exec(url)).find(Boolean);
-      if (match) return match[0] + '/stats';
-    }
-  }
-  throw Error('Share link failed. Use a full player profile URL.');
-}
-
 async function report(message, badge, record = false) {
   const status = new Date().toLocaleTimeString() + ' - ' + message;
   const {history = []} = await session.get('history');
@@ -50,7 +27,6 @@ async function sync() {
   if (busy) return;
   busy = true;
   let tabId;
-  let ownedTab;
   let job;
   let secret;
   let player = 'Queue';
@@ -71,44 +47,53 @@ async function sync() {
     }
     player = new URL(job.link).pathname.split('/')[2];
     await report('Reading profile ' + player, '...');
-    const link = job.link.trim().replace(/,+$/, '');
-    if (new URL(link).hostname === 'chshare.link') {
-      ownedTab = (await chrome.tabs.create({active:false})).id;
-    }
-    const url = await resolveProfile(ownedTab, link);
-    player = new URL(url).pathname.split('/')[2];
-    const isStats = address => {
-      if (!address) return false;
-      const parsed = new URL(address);
-      return /^https:\/\/(www\.)?cricheroes\.com$/.test(parsed.origin) &&
-        /^\/player-profile\/\d+\/[^/]+\/stats\/?$/i.test(parsed.pathname) &&
-        parsed.pathname.split('/')[2] === player;
-    };
-    const openTabs = await chrome.tabs.query({
-      url:['https://cricheroes.com/player-profile/*','https://www.cricheroes.com/player-profile/*']
-    });
-    const matching = openTabs.filter(tab => isStats(tab.url) && !tab.discarded);
-    const existing = matching.find(tab => tab.active) || matching[0];
-    if (existing) {
-      tabId = existing.id;
+    const link = job.link.trim().replace(/[.,]+$/, '');
+    const {syncTabId} = await session.get('syncTabId');
+    const previous = syncTabId && await chrome.tabs.get(syncTabId).catch(() => null);
+    const address = previous?.pendingUrl || previous?.url || '';
+    if (previous && /^https:\/\/(?:www\.)?(?:cricheroes\.com\/player-profile|chshare\.link\/player)\//i.test(address)) {
+      tabId = previous.id;
+      // Clear the previous profile before resolving redirects for the next player.
+      await chrome.tabs.update(tabId, {active:true, url:'about:blank'});
+      for (let i = 0; i < 50; i++) {
+        const tab = await chrome.tabs.get(tabId);
+        if (tab.url === 'about:blank' && tab.status === 'complete') break;
+        await pause(100);
+      }
+      if ((await chrome.tabs.get(tabId)).url !== 'about:blank') throw Error('Unable to reset sync tab.');
     } else {
-      if (!ownedTab) ownedTab = (await chrome.tabs.create({active:false})).id;
-      tabId = ownedTab;
-      await chrome.tabs.update(tabId, {url});
+      tabId = (await chrome.tabs.create({active:true, url:'about:blank'})).id;
+      await session.set({syncTabId:tabId});
     }
-    let loaded;
-    for (let i = 0; i < 35; i++) {
-      await pause(600);
-      const tab = await chrome.tabs.get(tabId);
-      if (tab.status === 'complete' && isStats(tab.url)) {
-        loaded = new URL(tab.url);
-        break;
+    const url = await resolveProfile(tabId, link);
+    player = new URL(url).pathname.split('/')[2];
+    const loaded = await openStats(tabId, url);
+    await pause(6000);
+    if ((await chrome.tabs.get(tabId)).url !== loaded.href) throw Error('Profile changed before reading.');
+    async function readStats() {
+      const [entry] = await chrome.scripting.executeScript({target:{tabId}, files:['read.js']});
+      return entry;
+    }
+    let entry = await readStats();
+    if (entry.result?.needsVisibility) {
+      const target = await chrome.tabs.get(tabId);
+      if (target.url !== loaded.href) throw Error('Profile changed before retry.');
+      if (!target.active) {
+        await chrome.tabs.update(tabId, {active:true});
+      }
+      await report('Reading ' + player + ' in the foreground. Keep this tab visible.', '...');
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await pause(500);
+        const [state] = await chrome.scripting.executeScript({
+          target:{tabId}, func:() => ({visible:!document.hidden, url:location.href})
+        });
+        if (state.result.url !== loaded.href) throw Error('Profile changed before retry.');
+        if (state.result.visible) {
+          entry = await readStats();
+          break;
+        }
       }
     }
-    if (!loaded) throw Error('Stats page did not load for player ' + player);
-    const [entry] = await chrome.scripting.executeScript({
-      target:{tabId}, files:['read.js']
-    });
     if (!entry.result?.stats) throw Error(entry.result?.error || 'Unable to read profile.');
     if (entry.result.playerId !== loaded.pathname.split('/')[2] ||
         (await chrome.tabs.get(tabId)).url !== loaded.href) throw Error('Profile changed during lookup.');
@@ -133,7 +118,7 @@ async function sync() {
       next = player !== 'Queue';
     }
   } finally {
-    if (ownedTab) await chrome.tabs.remove(ownedTab).catch(() => {});
+    // Close only a separate share-link resolver, never the player tab.
     busy = false;
     if (next) sync();
   }

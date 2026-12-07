@@ -62,6 +62,7 @@
     const deadline = Date.now() + 18000;
     while (true) {
       if (location.pathname.split('/')[2] !== playerId) return {error:'Profile changed.'};
+      if (document.hidden) return {needsVisibility:true, error:'Stats tab is hidden. Keep the player tab visible.'};
       const items = elements(document.body);
       const values = readCards(items, fields);
       if (required[section].every(key => key in values)) {

@@ -1,3 +1,4 @@
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const form = document.querySelector('form');
 const stopButton = document.querySelector('#stop');
 async function render() {
@@ -34,9 +35,9 @@ document.querySelector('#test').onclick = async event => {
   preview.textContent = 'Reading this tab...';
   try {
     const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
-    if (!/^https:\/\/(www\.)?cricheroes\.com\/player-profile\/\d+\/[^/]+\/stats(?:[/?#]|$)/i.test(tab?.url || '')) {
-      throw Error('Open the player Stats page in this tab first.');
-    }
+    if (!tab?.url) throw Error('Open a CricHeroes player profile first.');
+    const url = await resolveProfile(tab.id, tab.url);
+    await openStats(tab.id, url);
     const [entry] = await chrome.scripting.executeScript({target:{tabId:tab.id}, files:['read.js']});
     if (!entry.result?.stats) throw Error(entry.result?.error || 'Could not read the current tab.');
     preview.textContent = 'Preview only. ' + Object.entries(entry.result.stats).map(([k,v]) => k + ' ' + v).join(' | ');

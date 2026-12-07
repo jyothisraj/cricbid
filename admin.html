@@ -1744,6 +1744,7 @@
                 </h4>
                 <div class="form-row">
                     <div class="form-group"><label for="pf_dob">Date of birth</label><input id="pf_dob" type="date" /></div>
+                    <div class="form-group"><label for="pf_auction">Auction Player</label><select id="pf_auction"><option>Active</option><option>Reserved</option></select></div>
                     <div class="form-group"><label for="pf_category">Player category</label><input id="pf_category" type="text" /></div>
                     <div class="form-group"><label for="pf_age">Age in years</label><input type="number" id="pf_age" min="0" step="1" /></div>
                     <div class="form-group"><label for="pf_cricketProfile">Cricketing profile</label><input type="text" id="pf_cricketProfile" placeholder="e.g. All rounder" /></div>
@@ -2327,7 +2328,7 @@ function fbBroadcastLog() {
         if (t.retainedPlayers && Array.isArray(t.retainedPlayers)) t.retainedPlayers.forEach(p => p && preAssigned.add(p));
         else if (t.retainedPlayer) t.retainedPlayer.split(',').forEach(p => p.trim() && preAssigned.add(p.trim()));
     });
-    const eligibleTotal = getActiveEventPlayers().filter(p => !preAssigned.has(getPlayerName(p))).length;
+    const eligibleTotal = getActiveEventPlayers().filter(p => PlayerCategories.isAuctionActive(p) && !preAssigned.has(getPlayerName(p))).length;
     const statsData = {
         totalPlayers: eligibleTotal,
         sold: sold.length,
@@ -2924,7 +2925,7 @@ function roundOrderEditor(container, order = {}, eligible = () => true) {
         const code = (currentEditingEventCode || document.getElementById('ef_code').value || '').trim().toUpperCase();
         const players = allPlayers.filter(player => [code, 'ALL'].includes(getPlayerEventCode(player)));
         const known = new Set(players.map(getPlayerName));
-        const available = new Set(players.filter(eligible).map(getPlayerName).filter(Boolean));
+        const available = new Set(players.filter(PlayerCategories.isAuctionActive).filter(eligible).map(getPlayerName).filter(Boolean));
         names = [...available].sort(PlayerCategories.compareNames);
         for (const group of Object.values(selected)) {
             for (const name of group) if (known.has(name) && !available.has(name)) group.delete(name);
@@ -5160,6 +5161,7 @@ function showAddPlayerView() {
     document.getElementById('pf_origEventCode').value = '';
     document.getElementById('pf_name').value = '';
     document.getElementById('pf_dob').value = '';
+    document.getElementById('pf_auction').value = 'Active';
     document.getElementById('pf_category').value = '';
     document.getElementById('pf_age').value = '';
     document.getElementById('pf_cricketProfile').value = '';
@@ -5223,6 +5225,7 @@ function showEditPlayerView(playerName, evCode) {
     document.getElementById('pf_origEventCode').value = pEvCode;
     document.getElementById('pf_name').value = pName;
     document.getElementById('pf_dob').value = PlayerCategories.playerDay(PlayerCategories.fieldValue(player,'DOB'));
+    document.getElementById('pf_auction').value = PlayerCategories.isAuctionActive(player) ? 'Active' : 'Reserved';
     document.getElementById('pf_category').value = PlayerCategories.fieldValue(player,'Player Category');
     document.getElementById('pf_age').value = PlayerCategories.fieldValue(player, 'Age', allEvents.find(e => e.eventCode === getPlayerEventCode(player)));
     document.getElementById('pf_cricketProfile').value = PlayerCategories.fieldValue(player, 'Cricketing Profile');
@@ -5662,6 +5665,7 @@ async function addPlayer() {
         name: name,
         Club: club,
         club: club,
+        'Auction Player': document.getElementById('pf_auction').value,
         'Player Category': document.getElementById('pf_category').value.trim(),
         'Date of Birth': document.getElementById('pf_dob').value,
         Age: PlayerCategories.playerAge(document.getElementById('pf_dob').value, allEvents.find(e => e.eventCode === targetEvent)) || ageInput.value,
@@ -5783,6 +5787,7 @@ async function saveEditPlayer() {
         name: name,
         Club: club,
         club: club,
+        'Auction Player': document.getElementById('pf_auction').value,
         'Player Category': document.getElementById('pf_category').value.trim(),
         'Date of Birth': document.getElementById('pf_dob').value,
         Age: PlayerCategories.playerAge(document.getElementById('pf_dob').value, allEvents.find(e => e.eventCode === targetEvent)) || ageInput.value,
@@ -6139,7 +6144,7 @@ async function confirmResetEventAuction(targetCode) {
         }
         return code === 'ESL2026';
     });
-    const eligibleTotal = evPlayers.filter(p => !preAssigned.has(getPlayerName(p))).length;
+    const eligibleTotal = evPlayers.filter(p => PlayerCategories.isAuctionActive(p) && !preAssigned.has(getPlayerName(p))).length;
     const statsData = {
         totalPlayers: eligibleTotal,
         sold: 0,
@@ -6214,7 +6219,7 @@ function renderAuctionStatusBar() {
         if (t.retainedPlayers && Array.isArray(t.retainedPlayers)) t.retainedPlayers.forEach(p => p && preAssigned.add(p));
         else if (t.retainedPlayer) t.retainedPlayer.split(',').forEach(p => p.trim() && preAssigned.add(p.trim()));
     });
-    const eligibleTotal = getActiveEventPlayers().filter(p => !preAssigned.has(getPlayerName(p))).length;
+    const eligibleTotal = getActiveEventPlayers().filter(p => PlayerCategories.isAuctionActive(p) && !preAssigned.has(getPlayerName(p))).length;
     const remaining = Math.max(0, eligibleTotal - sold - unsold);
     document.getElementById('auctionStatusBar').innerHTML = `
         <span class="status-chip sold">Sold: ${sold}</span>
@@ -6278,7 +6283,7 @@ function getAvailablePlayers(retryCandidates = false) {
     });
     return getActiveEventPlayers().filter(p => {
         const name = getPlayerName(p);
-        if (preAssigned.has(name)) return false;
+        if (!PlayerCategories.isAuctionActive(p) || preAssigned.has(name)) return false;
         const entry = results.get(name);
         if (!round) return !entry;
         const matches = PlayerCategories.classify(p, event).matchedRules;

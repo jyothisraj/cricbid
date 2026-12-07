@@ -114,5 +114,9 @@ function cricketRole(position, batting, bowling) {
     function compareNames(a, b) {
         return nameOrder.compare(clean(a), clean(b));
     }
-    return { compareNames, fieldValue, classify, badges, playerDay, playerAge, cricketRole };
+    function isAuctionActive(player) {
+        const status = textKey(rawValue(player, 'Auction Player'));
+        return !status || status === 'active';
+    }
+    return { isAuctionActive, compareNames, fieldValue, classify, badges, playerDay, playerAge, cricketRole };
 })();

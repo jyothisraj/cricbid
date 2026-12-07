@@ -141,7 +141,7 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
         unsold++;
       } else if (ownerMap.has(cn) || iconMap.has(cn) || retainedMap.has(cn)) {
         owners++;
-      } else {
+      } else if (window.PlayerCategories.isAuctionActive(p)) {
         available++;
       }
     });
@@ -203,7 +203,7 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
       // 3. Status Filter
       if (statusFilter === 'AVAILABLE') {
         // Owners, icons, retained, sold, and unsold players must NOT be in Available!
-        if (soldInfo || isUnsold || preassignedInfo) return false;
+        if (!window.PlayerCategories.isAuctionActive(p) || soldInfo || isUnsold || preassignedInfo) return false;
       } else if (statusFilter === 'SOLD') {
         if (!soldInfo) return false;
       } else if (statusFilter === 'UNSOLD') {
@@ -389,6 +389,7 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
             const iconInfo = iconMap.get(cn);
             const retainedInfo = retainedMap.get(cn);
 
+            const reserved = !window.PlayerCategories.isAuctionActive(p);
             const playerRole = getPlayerRole(p);
             const basePrice = window.PlayerPricing.resolve(p, tournament);
 
@@ -408,6 +409,7 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
                       : '1px solid var(--border-medium)'
                 }}
               >
+                {reserved && <strong style={{ alignSelf: 'flex-end', color: '#ff6262', fontWeight: 800 }}>Reserved</strong>}
                 {/* Top Row: Photo + Header */}
                 <div style={{ display: 'flex', gap: '14px', marginBottom: '14px', alignItems: 'center' }}>
                   <div 
@@ -634,7 +636,7 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
                       >
                         Unsold
                       </span>
-                    ) : (
+                    ) : reserved ? null : (
                       <span 
                         className="badge badge-event" 
                         style={{ 

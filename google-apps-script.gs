@@ -1048,6 +1048,7 @@ function ensurePlayerProfileColumns(sheet, data) {
     ...careerFields.map(([label, ...aliases]) => [label, [label, ...aliases].map(careerKey)]),
     ['CricHeroes Profile Link', ['cricheroesprofilelink','cricheroesurl','cricheroesprofile','cricheroeslink','cricheroesprofileurl','cricheroes','cricherosprofilelink']],
     ['Age', ['age']],
+    ['Auction Player',['auctionplayer']],
     ['Player Category',['playercategory','category']],
     ['Date of Birth',['dateofbirth','dob','birthdate']],
     ['Cricketing Profile', ['cricketingprofile', 'cricketprofile', 'playingrole', 'playerrole', 'role']]
@@ -1061,6 +1062,7 @@ function ensurePlayerProfileColumns(sheet, data) {
 function addPlayer(data) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('Attendee List') || ss.getSheetByName('AttendeeList') || ss.getSheetByName('Players') || ss.getSheets()[0];
+  if (typeof data['CricHeroes Profile Link'] === 'string') data['CricHeroes Profile Link'] = data['CricHeroes Profile Link'].trim().replace(/[.,]+$/, '');
   if (data['CricHeroes Profile Link'] !== undefined && data['CricHeroes Profile Link'] !== '' &&
       !/^https:\/\/(?:(?:www\.)?cricheroes\.com\/player-profile\/\d+(?:\/[\w.%@~-]+){0,2}|chshare\.link\/player\/[\w-]+)\/?(?:[?#][^\s]*)?$/i.test(data['CricHeroes Profile Link'])) {
     throw Error('Enter a valid CricHeroes player link.');
@@ -1089,6 +1091,7 @@ function addPlayer(data) {
   setVal(['club', 'clubname', 'cricketclub'], data.club ?? data.category ?? '');
   setVal(['age'], data.Age);
   setVal(['cricheroesprofilelink','cricheroesurl','cricheroesprofile','cricheroeslink','cricheroesprofileurl','cricheroes','cricherosprofilelink'], data['CricHeroes Profile Link']);
+  if (data['Auction Player'] !== undefined) setVal(['auctionplayer'], data['Auction Player'] || 'Active');
   setVal(['playercategory','category'], data['Player Category']);
   setVal(['dateofbirth','dob','birthdate'], data['Date of Birth']);
   setVal(['cricketingprofile', 'cricketprofile', 'playingrole', 'playerrole', 'role'], data['Cricketing Profile']);
@@ -1125,6 +1128,7 @@ function addPlayer(data) {
 function updatePlayer(data) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName('Attendee List') || ss.getSheetByName('AttendeeList') || ss.getSheetByName('Players') || ss.getSheets()[0];
+  if (typeof data['CricHeroes Profile Link'] === 'string') data['CricHeroes Profile Link'] = data['CricHeroes Profile Link'].trim().replace(/[.,]+$/, '');
   if (data['CricHeroes Profile Link'] !== undefined && data['CricHeroes Profile Link'] !== '' &&
       !/^https:\/\/(?:(?:www\.)?cricheroes\.com\/player-profile\/\d+(?:\/[\w.%@~-]+){0,2}|chshare\.link\/player\/[\w-]+)\/?(?:[?#][^\s]*)?$/i.test(data['CricHeroes Profile Link'])) {
     throw Error('Enter a valid CricHeroes player link.');
@@ -1173,6 +1177,7 @@ function updatePlayer(data) {
   setCell(['club', 'clubname', 'cricketclub'], data.club ?? data.category);
   setCell(['age'], data.Age);
   setCell(['cricheroesprofilelink','cricheroesurl','cricheroesprofile','cricheroeslink','cricheroesprofileurl','cricheroes','cricherosprofilelink'], data['CricHeroes Profile Link']);
+  if (data['Auction Player'] !== undefined) setCell(['auctionplayer'], data['Auction Player'] || 'Active');
   setCell(['playercategory','category'], data['Player Category']);
   setCell(['dateofbirth','dob','birthdate'], data['Date of Birth']);
   setCell(['cricketingprofile', 'cricketprofile', 'playingrole', 'playerrole', 'role'], data['Cricketing Profile']);
@@ -1636,6 +1641,7 @@ function playerCareerRequest(data, job) {
         const dobCol = col('Date of Birth','DOB','Birth Date');
         const dob = dobCol < 0 ? '' : formatDate(sheet.getRange(index+2,dobCol+1).getValue());
         profile.details = {
+          auctionPlayer: read('Auction Player') || 'Active',
           ...(contactMode ? {
             phone: row[contactIndex('phone')] || '',
             keeper: /^(yes|y|true|1)$/i.test(read('Are you a wicket keeper?', 'Are you a wicket keeper', 'Wicket keeper','WK').trim()) ? 'Yes' : 'No'
@@ -1677,6 +1683,7 @@ function playerCareerRequest(data, job) {
       return {success:true};
     }
     if (contactMode) {
+      if (typeof data.changes?.link === 'string') data.changes.link = data.changes.link.trim().replace(/[.,]+$/, '');
       const changes = Object.entries(data.changes || {});
       if (!changes.length) throw Error('Choose a profile field to update.');
       for (const [key,value] of changes) {
@@ -1762,7 +1769,7 @@ function importPlayers(data) {
   const grid = readImportFile(data.filename, data.encoded);
   const aliases = [
     ['Name','Player Name','Player'], ['Event Code','Event'], ['Club','Club Name','Cricket Club'],
-    ['Date of Birth','DOB','Birth Date'], ['Player Category','Category'], ['Batting position','Batting Order','Position'],
+    ['Date of Birth','DOB','Birth Date'], ['Auction Player'], ['Player Category','Category'], ['Batting position','Batting Order','Position'],
     ['Booking ID','ID'], ['Mobile Number','Mobile','Phone'], ['Base Price','Base Value'],
     ['Cricketing Profile','Role','Player Role'], ['Batting Profile','Batting Style'],
     ['Bowling Profile','Bowling Style'], ['Are you a wicket keeper?','Wicket Keeper','WK'], ...careerFields
@@ -1781,6 +1788,12 @@ function importPlayers(data) {
     if (!row.some(v => String(v).trim())) return;
     const cells = row.map(v => String(v).trim());
     if (!cells[input.indexOf('Booking ID')]) throw Error('Missing booking ID on row ' + (i+2) + '.');
+    const statusIndex = input.indexOf('Auction Player');
+    if (statusIndex >= 0) {
+      const status = (cells[statusIndex] || 'Active').toLowerCase();
+      if (!['active','reserved'].includes(status)) throw Error('Invalid Auction Player on row ' + (i+2));
+      cells[statusIndex] = status === 'reserved' ? 'Reserved' : 'Active';
+    }
     entries.push(cells);
   });
   if (!entries.length) throw Error('No player rows found.');

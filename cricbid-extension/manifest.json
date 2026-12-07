@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CricBid Stats Sync",
-  "version": "1.0.6",
-  "permissions": ["alarms", "storage", "scripting"],
+  "version": "1.0.10",
+  "permissions": ["tabs", "alarms", "storage", "scripting"],
   "host_permissions": ["https://cricheroes.com/*", "https://www.cricheroes.com/*", "https://chshare.link/*", "https://script.google.com/*", "https://script.googleusercontent.com/*"],
   "background": {"service_worker": "worker.js"},
   "action": {"default_popup": "popup.html"}
