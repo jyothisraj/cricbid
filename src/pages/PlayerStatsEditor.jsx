@@ -71,7 +71,7 @@ export default function PlayerStatsEditor({eventCode, tournament, profileView}) 
       let payload;
       if (session && profileView) {
         const changes = {};
-        if (contact.link !== selected.contact.link || e.nativeEvent.submitter?.value === 'retry') changes.link = contact.link.trim();
+        if (contact.link !== selected.contact.link) changes.link = contact.link.trim();
         if (contact.club !== selected.contact.club) changes.club = contact.club.trim();
         if (!Object.keys(changes).length) { setMessage('No changes to save.'); return; }
         payload = {action:'savePlayerContact', session, profileId:id, changes};
@@ -121,6 +121,7 @@ export default function PlayerStatsEditor({eventCode, tournament, profileView}) 
       </select></label>}
       {id && <RegistrationSummary key={id} profile={profiles.find(p=>p.id === id)} />}
       {id && profileView && <section>
+        <p>Your career statistics will be updated in 1 - 2hrs.</p>
         <label>CricHeroes profile link
           <input type="url" maxLength={500} value={contact.link || ''}
             placeholder="https://cricheroes.com/player-profile/12345/cricket-player/stats"
@@ -141,8 +142,6 @@ export default function PlayerStatsEditor({eventCode, tournament, profileView}) 
       </section>}
       {id && !profileView && Object.entries(groups).map(([group,fields])=><section key={group}><h2>{group}</h2><div>{fields.map(key=><label key={key}>{labels[key] || key}<input type="number" min="0" step={labels[key] || key==='Economy' ? 'any' : '1'} value={stats[key] ?? ''} onChange={e=>setStats({...stats,[key]:e.target.value})}/></label>)}</div></section>)}
       <button type="submit" className="btn btn-primary" disabled={busy || Boolean(session && !id)}>{session ? (profileView ? 'Save changes' : 'Save statistics') : 'Find registration'}</button>
-      {profileView && selected?.contact.link && contact.link === selected.contact.link && contact.club === selected.contact.club &&
-        <button type="submit" value="retry" className="btn btn-outline">Retry CricHeroes sync</button>}
       {session && <button type="button" className="btn btn-outline" onClick={()=>{setSession('');setBookingId('');select(null);setProfiles([]);setMessage('');}}>Finish</button>}
     </fieldset></form><p role="status">{message}</p></main>;
 }
