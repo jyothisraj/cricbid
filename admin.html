@@ -818,6 +818,7 @@
         /* Bid history / undo */
         .bid-history-bar {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             justify-content: center;
             gap: 12px;
@@ -1084,6 +1085,30 @@
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: var(--slate-300); border-radius: 3px; }
+        #teamsTableContainer tbody tr { cursor:pointer; }
+        .squad-link { color:var(--primary); background:none; border:0; font:inherit; font-weight:700; cursor:pointer; text-align:left; }
+        .squad-link:hover { text-decoration:underline; }
+        #squadDialog { margin:auto; padding:0; width:min(1060px,95vw); max-height:88vh; border:0; border-radius:18px; color:var(--slate-800); box-shadow:0 24px 80px #0f172a40; }
+        #squadDialog::backdrop { background:#0f172a80; }
+        #squadDialog[open] { display:flex; flex-direction:column; }
+        #squadDialog header, .squad-person { display:flex; align-items:center; gap:14px; }
+        #squadDialog header { padding:20px 24px; border-bottom:1px solid var(--border); background:var(--slate-50); }
+        #squadDialog header form { margin-left:auto; }
+        #squadDialog h2 { font:700 1.4rem 'Outfit',sans-serif; }
+        #squadDialog small { display:block; color:var(--slate-500); margin-top:4px; }
+        #squadRoster { overflow:auto; padding:0 20px 16px; }
+        #squadRoster table { width:100%; border-spacing:0; font-size:.9rem; }
+        #squadRoster th, #squadRoster td { text-align:left; border-bottom:1px solid var(--border); padding:12px; }
+        #squadRoster th { position:sticky; top:0; background:white; color:var(--slate-500); font-size:.8rem; white-space:nowrap; }
+        #squadRoster td:nth-child(2) { color:var(--green); font-weight:700; white-space:nowrap; }
+        #squadRoster td:nth-child(3) { white-space:nowrap; }
+        .squad-person { min-width:185px; font-weight:600; }
+        .squad-avatar { display:grid; place-items:center; width:42px; height:42px; border-radius:50%; background:var(--primary-subtle); color:var(--primary); font-weight:700; flex:none; overflow:hidden; }
+        .squad-avatar img { width:100%; height:100%; object-fit:cover; object-position:center top; }
+        #squadLogo .squad-avatar { width:58px; height:58px; background:white; }
+        #squadLogo img { object-fit:contain; }
+        #squadRoster p { padding:24px 0; text-align:center; }
+
         #roundControls:not([hidden]) {
             display: flex;
             align-items: flex-end;
@@ -1103,6 +1128,8 @@
         #roundSelect:focus-visible { outline: 2px solid #315ee8; outline-offset: 2px; }
         #roundPass:not(:empty) { align-self: center; border-radius: 16px; padding: 4px 10px; color: #2948a3; background: #edf2ff; font-size: .82rem; font-weight: 600; }
         #roundPass:empty { display: none; }
+        #roundControls [hidden] { display: none; }
+        #teamBidSection, #auctionControlSection { scroll-margin-top: 12px; }
         #roundControls button { min-height: 42px; padding-inline: 18px; }
         .round-start-message { grid-column: 1 / -1; margin: 0; padding: 6px 4px 12px; font-size: .9rem; }
         @media (max-width: 560px) {
@@ -1117,6 +1144,15 @@
     <script src="/player-categories.js"></script>
 </head>
 <body>
+<dialog id="squadDialog" aria-labelledby="squadTitle">
+    <header>
+        <div id="squadLogo"></div>
+        <div><h2 id="squadTitle"></h2><small id="squadSummary"></small></div>
+        <form method="dialog"><button class="btn btn-outline btn-sm">Close</button></form>
+    </header>
+    <div id="squadRoster"></div>
+</dialog>
+
 
 <!-- CricBid Admin Login Screen -->
 <div class="admin-login-screen" id="adminLoginScreen">
@@ -1905,12 +1941,17 @@
     <!-- Status Bar -->
     <div class="auction-status-bar" id="auctionStatusBar"></div>
 
+    <div id="auctionSaveState" role="status" hidden style="margin:8px 0;color:var(--slate-600)">
+        <span></span>
+        <button class="btn btn-outline btn-sm" hidden onclick="flushAuctionWrites()">Retry save</button>
+    </div>
     <!-- 3-Column Live Auction Area -->
     <div id="roundControls" hidden>
         <div class="round-field"><label for="roundSelect">Auction round</label>
         <select id="roundSelect" onchange="changeAuctionRound(this.value)"></select></div>
         <span id="roundPass"></span>
-        <button type="button" class="btn btn-gold btn-sm" onclick="pickNextPlayer()">Pick next player</button>
+        <button id="pickRoundPlayer" type="button" class="btn btn-gold btn-sm" onclick="pickNextPlayer()">Pick next player</button>
+        <button id="jumpToBid" type="button" class="btn btn-outline btn-sm" aria-controls="teamBidSection" onclick="jumpToBid()" hidden>Jump to Bid</button>
     </div>
     <div class="auction-3col" id="auctionArea">
         <div class="empty-state">
@@ -2221,7 +2262,9 @@ function updateAdminBidDisplay() {
             button.disabled = !bidder || leading || !toBuy || maxBid <= bid;
             continue;
         }
-        button.disabled = leading || !toBuy || maxBid < (bidder ? minimum : Number(data.baseValue));
+        button.disabled = !leading && (!toBuy || maxBid < (bidder ? minimum : Number(data.baseValue)));
+        button.toggleAttribute('data-jump-controls', leading);
+        button.title = leading ? 'Go to auction controls' : '';
         button.textContent = leading ? 'Highest bidder' : 'Bid';
     }
     if (bid > 0 && bidder) {
@@ -2667,6 +2710,8 @@ function renderActiveEventSelector() {
 }
 
 function changeActiveEvent(code) {
+    if (waitForAuctionWrites()) return renderActiveEventSelector();
+    clearTimeout(resultDisplayTimer);
     if (!code) return;
     activeEventCode = code.toUpperCase();
     const url = new URL(window.location);
@@ -2685,6 +2730,7 @@ function changeActiveEvent(code) {
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
     timerSeconds = 0;
     currentPlayerObj = null;
+    renderRoundControls();
     bidHistory = [];
     disabledTeams.clear();
     updateUndoBtn();
@@ -5017,7 +5063,7 @@ function renderTeamsTable() {
 
         html += `<tr>
             <td>${logo}</td>
-            <td style="font-weight:600;">${esc(t.teamName)}</td>
+            <td><button type="button" class="squad-link" aria-haspopup="dialog">${esc(t.teamName)}</button></td>
             <td><span class="event-code-badge" style="font-size:0.75rem;">${esc(evCode)}</span></td>
             <td>${ownersDisplay}</td>
             <td>${iconsDisplay}</td>
@@ -5036,6 +5082,129 @@ function renderTeamsTable() {
     });
     html += '</tbody></table>';
     container.innerHTML = html;
+    container.querySelectorAll('tbody tr').forEach((row, index) => {
+        row.onclick = e => {
+            if (e.target.closest('button:not(.squad-link), a, div[onclick]')) return;
+            openTeamSquad(displayedTeams[index]);
+        };
+    });
+}
+
+function squadAvatar(name, url) {
+    const box = document.createElement('span');
+    box.className = 'squad-avatar';
+    box.textContent = getInitials(name);
+    if (!url) return box;
+    const image = new Image();
+    image.alt = '';
+    image.referrerPolicy = 'no-referrer';
+    const id = getDriveFileId(url);
+    image.onerror = () => {
+        if (id && !image.dataset.retry) {
+            image.dataset.retry = '1';
+            image.src = 'https://drive.google.com/thumbnail?id=' + id + '&sz=w200';
+        } else box.textContent = getInitials(name);
+    };
+    image.src = url;
+    box.replaceChildren(image);
+    return box;
+}
+
+function teamSquadRows(team, code, log) {
+    const key = value => String(value ?? '').trim().toLowerCase();
+    const event = allEvents.find(e => e.eventCode === code);
+    const rounds = (event?.playerCategories || []).filter(r => r.roundId);
+    const members = new Map();
+    function add(value, type, sale) {
+        const name = String(value || '').trim();
+        if (!name) return;
+        const id = key(name);
+        if (!members.has(id)) members.set(id, { name, roles: new Set() });
+        const member = members.get(id);
+        if (sale) member.sale = sale;
+        else member.roles.add(type);
+    }
+    getTeamOwners(team).forEach(name => add(name, 'Owner'));
+    const icons = team.iconPlayers?.length ? team.iconPlayers : (team.iconPlayer || '').split(',');
+    icons.forEach(name => add(name, 'Icon'));
+    getTeamRetainedPlayers(team).forEach(name => add(name, 'Retained'));
+    for (const sale of log) {
+        if (sale.status !== 'Sold' || key(sale.team) !== key(team.teamName)) continue;
+        if (sale.eventCode && ![code, 'ALL'].includes(sale.eventCode.toUpperCase())) continue;
+        add(sale.playerName || sale.player, '', sale);
+    }
+    const pool = allPlayers.filter(p => p && [code, 'ALL'].includes(getPlayerEventCode(p)));
+    return [...members.values()].map(({name, roles, sale}) => {
+        const matches = pool.filter(p => key(getPlayerName(p)) === key(name));
+        const local = matches.filter(p => getPlayerEventCode(p) === code);
+        const candidates = local.length ? local : matches;
+        const player = candidates.length === 1 ? candidates[0] : null;
+        const field = k => player ? PlayerCategories.fieldValue(player, k, event) : '';
+        const phone = ['Mobile Number','Mobile','Phone Number','Phone','Contact Number','WhatsApp Number'].map(field).find(Boolean);
+        const recorded = rounds.find(r => String(r.roundId) === String(sale?.roundId));
+        let category = recorded?.name;
+        if (sale?.roundId === 'non-category') category = 'Non-category';
+        if (!sale?.roundId && player && rounds.length) {
+            const labels = PlayerCategories.classify(player, event).matchedRules;
+            category = rounds.filter(r => labels.includes(r.name)).map(r => r.name).join(', ') || 'Non-category';
+        }
+        const price = sale?.price ?? sale?.soldPrice ?? sale?.amount;
+        return { name, role: [...roles].join(' / '), photo: getPlayerPhoto(player),
+            amount: price != null && price !== '' ? '\u20b9' + formatNum(price) : '',
+            phone, profile: field('Cricketing Profile'), category };
+    });
+}
+
+async function openTeamSquad(team) {
+    const dialog = document.getElementById('squadDialog');
+    const code = team.eventCode === 'ALL' ? activeEventCode : (team.eventCode || 'ESL2026').toUpperCase();
+    document.getElementById('squadTitle').textContent = team.teamName;
+    document.getElementById('squadLogo').replaceChildren(squadAvatar(team.teamName, getDisplayImageUrl(teamLogoSource(team))));
+    const summary = document.getElementById('squadSummary');
+    summary.textContent = code;
+    const panel = document.getElementById('squadRoster');
+    const message = document.createElement('p');
+    message.textContent = 'Loading squad...';
+    panel.replaceChildren(message);
+    dialog.showModal();
+    let log = getActiveEventLog();
+    if (code !== activeEventCode) {
+        const result = await apiGet('getAuctionLog', { eventCode: code, _: Date.now() });
+        if (!dialog.open || message.parentNode !== panel) return;
+        if (!Array.isArray(result?.log)) {
+            message.textContent = 'Could not load the auction log. Close and reopen the squad to retry.';
+            return;
+        }
+        log = result.log;
+    }
+    const rows = teamSquadRows(team, code, log);
+    summary.textContent = code + ' · ' + rows.length + (rows.length === 1 ? ' player' : ' players');
+    if (!rows.length) {
+        message.textContent = 'No players assigned or purchased yet.';
+        return;
+    }
+    const table = document.createElement('table');
+    table.innerHTML = '<thead><tr><th>Player</th><th>Bid amount</th><th>Phone</th><th>Cricketing profile</th><th>Auction round category</th></tr></thead>';
+    const body = table.createTBody();
+    for (const player of rows) {
+        const row = body.insertRow();
+        const person = document.createElement('div');
+        person.className = 'squad-person';
+        const label = document.createElement('div');
+        label.textContent = player.name;
+        if (player.role) {
+            const role = document.createElement('small');
+            role.textContent = player.role;
+            label.append(role);
+        }
+        person.append(squadAvatar(player.name, player.photo), label);
+        row.insertCell().append(person);
+        for (const value of [player.amount, player.phone, player.profile, player.category]) {
+            row.insertCell().textContent = value || '\u2014';
+        }
+    }
+    panel.replaceChildren(table);
+    panel.scrollTop = panel.scrollLeft = 0;
 }
 
 // ===================== PLAYERS MANAGEMENT (EVENT-SCOPED & COMPLETE VIEW) =====================
@@ -6122,6 +6291,7 @@ async function saveEventSettings() {
 }
 
 async function confirmResetEventAuction(targetCode) {
+    if (waitForAuctionWrites()) return;
     const sel = document.getElementById('activeEventSelect') || document.getElementById('es_eventSelector');
     const code = (targetCode || (sel ? sel.value : activeEventCode) || activeEventCode).trim().toUpperCase();
     const ev = allEvents.find(e => e.eventCode === code);
@@ -6319,14 +6489,26 @@ function auctionRound() {
     return { event, rounds, key, round, pass };
 }
 
+function jumpToBid() {
+    if (!isOfflineAuction() || !currentPlayerObj) return;
+    document.getElementById('teamBidSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function renderRoundControls({ rounds, round, pass } = auctionRound()) {
-    document.getElementById('roundControls').hidden = !round;
+    const offline = isOfflineAuction();
+    const bidding = Boolean(currentPlayerObj);
+    document.getElementById('roundControls').hidden = !round && !(offline && bidding);
+    document.querySelector('#roundControls .round-field').hidden = !round;
+    document.getElementById('roundPass').hidden = !round;
+    document.getElementById('pickRoundPlayer').disabled = bidding;
+    const jump = document.getElementById('jumpToBid');
+    jump.hidden = !offline;
+    jump.disabled = !bidding;
     if (!round) return;
     const select = document.getElementById('roundSelect');
     select.replaceChildren(...rounds.map(r => new Option(r.name, r.roundId)));
     select.value = round.roundId;
     select.disabled = Boolean(currentPlayerObj);
-    document.querySelector('#roundControls button').disabled = Boolean(currentPlayerObj);
     document.getElementById('roundPass').textContent = pass > 1 ? 'Unsold retry ' + (pass - 1) : '';
 }
 
@@ -6372,6 +6554,7 @@ function chooseRoundPlayer(available, order = {}) {
 }
 
 function pickNextPlayer() {
+    if (auctionSaveError) return toast(auctionSaveError, 'error');
     if (waitingForOfflineBid()) return;
     // Reset team bidding controls and bid history for new player
     resetDisabledTeams();
@@ -6415,11 +6598,13 @@ function pickNextPlayer() {
                     <h3>Auction Complete!</h3>
                     <p>All players for ${esc(activeEventCode)} have been auctioned.</p>
                 </div>`;
+            clearTimeout(resultDisplayTimer);
             fbBroadcastLive({ status: 'completed', currentPlayer: null });
         }
         return;
     }
     const { event, round } = auctionRound();
+    clearTimeout(resultDisplayTimer);
     const player = chooseRoundPlayer(available, round ? round.order : event?.openRoundOrder);
     currentPlayerObj = player;
     renderRoundControls();
@@ -6448,7 +6633,7 @@ function pickNextPlayer() {
 
     // Save current player to backend
     const playerBaseValue = getPlayerBaseValue(player, activeEventCode);
-    apiPost({
+    queueAuctionWrite({
         action: 'setCurrentPlayer',
         eventCode: activeEventCode,
         playerName: name,
@@ -6561,7 +6746,7 @@ function showPlayerOnStage(player) {
         </div>
 
         <!-- Column 2: Auction Controls -->
-        <div class="auction-col auction-col-controls">
+        <div id="auctionControlSection" class="auction-col auction-col-controls">
             <div class="auction-col-title">Auction Controls</div>
             <div style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:6px;">
                 Base Value: <strong style="color:var(--bright-gold);">${formatNum(playerBaseValue)}</strong>
@@ -6575,6 +6760,7 @@ function showPlayerOnStage(player) {
             <div class="bid-info" id="bidInfo"><span style="color:var(--text-secondary);">${isOfflineAuction() ? "Select a team to bid" : "Waiting for PICK..."} </span></div>
             <div class="bid-history-bar">
                 <button class="undo-bid-btn" id="undoBidBtn" onclick="undoLastBid()" disabled>&#8630; Undo Bid</button>
+                ${offline ? '<button type="button" class="btn btn-outline btn-sm" aria-controls="teamBidSection" onclick="jumpToBid()">Jump to Bid</button>' : ''}
                 <span class="bid-history-count" id="bidHistoryCount"></span>
             </div>
             ${offline ? '' : `<div class="team-bid-controls" id="teamBidControls">
@@ -6590,7 +6776,7 @@ function showPlayerOnStage(player) {
         </div>
 
         <!-- Column 3: Teams Status -->
-        <div class="auction-col auction-col-teams">
+        <div id="teamBidSection" class="auction-col auction-col-teams">
             <div class="auction-col-title">Teams Status</div>
             <div id="teamStatsPanel">${teamsHtml}</div>
         </div>
@@ -6600,6 +6786,10 @@ function showPlayerOnStage(player) {
         document.getElementById('teamStatsPanel').onclick = event => {
             const button = event.target.closest('button[data-bid-team]');
             if (!button) return;
+            if (button.hasAttribute('data-jump-controls')) {
+                document.getElementById('auctionControlSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
             const team = teams[Number(button.dataset.bidTeam)];
             if (button.hasAttribute('data-custom-bid')) {
                 const amount = BidLevels.ask(Number(button.dataset.minimum), getTeamBidCapacity(team).maxBid);
@@ -6688,52 +6878,126 @@ async function autoSellOnTimeout() {
     }
 }
 
-// Mark player as UNSOLD (no one picked/bid)
-async function markUnsold() {
-    if (waitingForOfflineBid()) return;
-    if (!currentPlayerObj) return;
+// Serialize Sheets writes so a previous result cannot clear a newer player.
+const auctionWrites = [];
+let writingAuction = false;
+let auctionSaveError = '';
+let resultDisplayTimer;
+
+function showAuctionSaveState() {
+    const panel = document.getElementById('auctionSaveState');
+    panel.hidden = !auctionWrites.length;
+    panel.querySelector('button').hidden = !auctionSaveError || writingAuction;
+    panel.querySelector('span').textContent = auctionSaveError
+        ? 'Save not confirmed for ' + auctionWrites[0].playerName + ': ' + auctionSaveError
+        : 'Saving auction changes (' + auctionWrites.length + ')...';
+}
+
+function queueAuctionWrite(request) {
+    auctionWrites.push(request);
+    if (!auctionSaveError) flushAuctionWrites();
+}
+
+async function flushAuctionWrites() {
+    if (writingAuction || !auctionWrites.length) return;
+    writingAuction = true;
+    let retry = Boolean(auctionSaveError);
+    auctionSaveError = '';
+    try {
+        while (auctionWrites.length) {
+            showAuctionSaveState();
+            const item = auctionWrites[0];
+            // A lost response can mean the sale already deducted the purse.
+            let saved = false;
+            if (retry && item.action === 'soldPlayer') {
+                const check = await apiGet('getAuctionLog', { eventCode: item.eventCode, _: Date.now() });
+                if (!Array.isArray(check.log)) throw Error('Unable to verify the previous sale.');
+                const sale = check.log.find(l => l.playerName === item.playerName && l.status === 'Sold');
+                if (sale && (sale.team !== item.teamName || Number(sale.price) !== Number(item.price))) {
+                    throw Error('A different sale is already recorded. Check the auction log.');
+                }
+                saved = Boolean(sale);
+            }
+            if (!saved) {
+                const res = await apiPost(item);
+                if (!res?.success) throw Error(res?.error || 'No confirmation from Google Sheets.');
+            }
+            auctionWrites.shift();
+            retry = false;
+        }
+    } catch (error) {
+        auctionSaveError = error.message;
+        toast('Auction save failed. Retry before continuing.', 'error');
+    } finally {
+        writingAuction = false;
+        showAuctionSaveState();
+    }
+}
+
+window.addEventListener('beforeunload', event => {
+    if (!auctionWrites.length) return;
+    event.preventDefault();
+    event.returnValue = '';
+});
+
+function waitForAuctionWrites() {
+    if (!auctionWrites.length) return false;
+    toast(auctionSaveError || 'Please wait for pending auction changes to save.', 'error');
+    return true;
+}
+
+function finishAuctionPlayer(teamName, price) {
+    if (!currentPlayerObj || waitingForOfflineBid()) return;
+    if (auctionSaveError) return toast('Retry the failed save before continuing.', 'error');
+    const sold = Boolean(teamName);
     const playerName = getPlayerName(currentPlayerObj);
+    const { round, pass } = auctionRound();
+    const fields = { playerName, eventCode: activeEventCode };
+    if (round) Object.assign(fields, { roundId: round.roundId, roundPass: pass });
+    const status = sold ? 'Sold' : 'Unsold';
+    currentPlayerObj = null;
     clearInterval(timerInterval);
     timerInterval = null;
     fbClearTimer();
-
     fbBroadcastLive({
-        status: 'unsold',
-        lastResult: { playerName, status: 'Unsold' },
-        currentPlayer: null,
-        currentBid: 0,
-        currentBidder: ''
+        status: status.toLowerCase(),
+        lastResult: sold ? { playerName, teamName, price } : { playerName, status },
+        currentPlayer: null, currentBid: 0, currentBidder: ''
     });
-
-    const { round, pass } = auctionRound();
-    const roundFields = round ? { roundId: round.roundId, roundPass: pass } : {};
-    const res = await apiPost({ action: 'unsoldPlayer', playerName, eventCode: activeEventCode, ...roundFields });
-    if (res.error) return toast(res.error, 'error');
-    toast(`${playerName} — UNSOLD`, 'error');
-    currentPlayerObj = null;
-
-    // Update local log immediately
+    queueAuctionWrite(sold ? { ...fields, action: 'soldPlayer', teamName, price }
+        : { ...fields, action: 'unsoldPlayer' });
     auctionLog = auctionLog.filter(l => l.playerName !== playerName || (l.eventCode || 'ESL2026') !== activeEventCode);
-    auctionLog.push({ playerName, status: 'Unsold', ...roundFields, eventCode: activeEventCode });
+    auctionLog.push({ ...fields, status, ...(sold ? { team: teamName, price } : {}) });
     fbBroadcastLog();
-    skipLogOverwrite = true;
-    await loadAll();
-
-    setTimeout(() => {
-        fbBroadcastLive({ status: 'waiting', currentPlayer: null, currentBid: 0, currentBidder: '' });
-        const available = getAvailablePlayers();
-        if (available.length > 0) {
-            document.getElementById('auctionArea').innerHTML = `
-                <div class="empty-state">
-                    <h3>Player Unsold</h3>
-                    <p>Ready for the next player?</p>
-                    <button class="btn btn-gold" onclick="pickNextPlayer()" style="margin-top:16px;">Pick Next Player</button>
-                </div>`;
-        } else {
-            // Trigger auction complete flow (will show re-enter option if unsold players exist)
-            pickNextPlayer();
+    if (sold) {
+        teams = getActiveEventTeams();
+        const winner = teams.find(t => t.teamName === teamName);
+        if (winner) winner.purseRemaining = calculateTeamPurseRemaining(winner, activeEventCode);
+        fbBroadcastTeams();
+    }
+    clearTimeout(resultDisplayTimer);
+    // Keep the result visible for spectators without delaying the auctioneer.
+    resultDisplayTimer = setTimeout(() => {
+        if (activeEventCode === fields.eventCode && !currentPlayerObj) {
+            fbBroadcastLive({ status: 'waiting', currentPlayer: null, currentBid: 0, currentBidder: '' });
         }
-    }, 500);
+    }, 3000);
+    if (getAvailablePlayers().length) {
+        document.getElementById('auctionArea').innerHTML = `
+            <div class="empty-state">
+                <h3>Player ${status}</h3>
+                <p>Ready for the next player?</p>
+                <button class="btn btn-gold" onclick="pickNextPlayer()" style="margin-top:16px;">Pick Next Player</button>
+            </div>`;
+    } else {
+        pickNextPlayer();
+    }
+    renderAuctionStatusBar();
+    renderAuctionLog();
+}
+
+function markUnsold() {
+    finishAuctionPlayer();
 }
 
 // SOLD button now reads the highest bid from Firebase and pre-fills the modal
@@ -6774,73 +7038,18 @@ function closeSoldModal() {
     document.getElementById('soldModal').classList.remove('active');
 }
 
-async function confirmSold() {
+function confirmSold() {
     if (waitingForOfflineBid()) return;
     const teamName = document.getElementById('sold_team').value;
-    const price = document.getElementById('sold_price').value;
-    if (!price || parseFloat(price) <= 0) return toast('Enter a valid price', 'error');
+    const price = Number(document.getElementById('sold_price').value);
+    if (!teamName || !Number.isFinite(price) || price <= 0) return toast('Select a team and enter a valid price.', 'error');
     if (!currentPlayerObj) return toast('No player selected', 'error');
-
-    const playerName = getPlayerName(currentPlayerObj);
     closeSoldModal();
-    clearInterval(timerInterval);
-    timerInterval = null;
-    fbClearTimer();
-
-    // Broadcast "sold" to Firebase immediately for instant update
-    fbBroadcastLive({
-        status: 'sold',
-        lastResult: { playerName, teamName, price: parseFloat(price) },
-        currentPlayer: null,
-        currentBid: 0,
-        currentBidder: ''
-    });
-
-    const { round: saleRound, pass: salePass } = auctionRound();
-    const saleFields = saleRound ? { roundId: saleRound.roundId, roundPass: salePass } : {};
-    const res = await apiPost({
-        action: 'soldPlayer',
-        ...saleFields,
-        eventCode: activeEventCode,
-        playerName: playerName,
-        teamName: teamName,
-        price: price
-    });
-    if (res.error) return toast(res.error, 'error');
-    toast(`${playerName} SOLD to ${teamName} for ${formatNum(parseFloat(price))}!`, 'success');
-    currentPlayerObj = null;
-
-    // Update local log immediately so it's not overwritten by stale backend data
-    auctionLog = auctionLog.filter(l => l.playerName !== playerName || (l.eventCode || 'ESL2026') !== activeEventCode);
-    auctionLog.push({ playerName, team: teamName, price: parseFloat(price), status: 'Sold', ...saleFields, eventCode: activeEventCode });
-    fbBroadcastLog();
-    const winTeam = allTeams.find(t => (t.teamName || '').toLowerCase() === teamName.toLowerCase() && (t.eventCode || 'ESL2026') === activeEventCode);
-    if (winTeam) {
-        winTeam.purseRemaining = calculateTeamPurseRemaining(winTeam, activeEventCode);
-    }
-    teams = getActiveEventTeams();
-    fbBroadcastTeams();
-    skipLogOverwrite = true;
-    await loadAll();
-
-    // Show next player prompt
-    setTimeout(() => {
-        const available = getAvailablePlayers();
-        if (available.length > 0) {
-            document.getElementById('auctionArea').innerHTML = `
-                <div class="empty-state">
-                    <h3>Player Sold!</h3>
-                    <p>Ready for the next player?</p>
-                    <button class="btn btn-gold" onclick="pickNextPlayer()" style="margin-top:16px;">Pick Next Player</button>
-                </div>`;
-        } else if (auctionRound().round) {
-            pickNextPlayer();
-        }
-        fbBroadcastLive({ status: 'waiting', currentPlayer: null, currentBid: 0, currentBidder: '' });
-    }, 500);
+    finishAuctionPlayer(teamName, price);
 }
 
 async function reenterAllUnsoldAndStart() {
+    if (waitForAuctionWrites()) return;
     if (auctionRound().round) return retryRoundUnsold();
     const unsoldNames = auctionLog.filter(l => l.status === 'Unsold').map(l => l.playerName);
     if (unsoldNames.length === 0) return toast('No unsold players to re-enter', 'error');
@@ -6865,6 +7074,7 @@ async function reenterAllUnsoldAndStart() {
 }
 
 async function reenterPlayer(playerName) {
+    if (waitForAuctionWrites()) return;
     if (auctionRound().round) return toast('Use the unsold restart for this player’s round.', 'error');
     // Remove from backend (best-effort)
     try { await apiPost({ action: 'reenterPlayer', playerName: playerName, eventCode: activeEventCode }); } catch(e) {}
@@ -6908,7 +7118,7 @@ function renderTeamOverview() {
                 if (matchedRules.includes(round.name)) counts[index]++;
             });
         }
-        return `<tr><th scope="row">${esc(team.teamName)}</th>
+        return `<tr><th scope="row"><button type="button" class="squad-link" aria-haspopup="dialog">${esc(team.teamName)}</button></th>
             <td>${formatNum(purse)}</td><td>${formatNum(toBuy ? maxBid : 0)}</td>
             <td>${squadSize}</td><td>${toBuy}</td>
             ${counts.map(count => `<td>${count}</td>`).join('')}</tr>`;
@@ -6917,6 +7127,9 @@ function renderTeamOverview() {
     panel.innerHTML = `<table class="squad-table" aria-label="Team status">
         <thead><tr>${headers.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
         <tbody>${rows.join('')}</tbody></table>`;
+    panel.querySelectorAll('.squad-link').forEach((button, index) => {
+        button.onclick = () => openTeamSquad(roster[index]);
+    });
 }
 
 function renderAuctionLog() {

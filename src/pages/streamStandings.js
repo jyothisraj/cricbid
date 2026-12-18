@@ -7,28 +7,30 @@ function members(list, legacy) {
 export function standings(event, teams, players, sales) {
   const rounds = (event.playerCategories || []).filter(rule => rule.roundId && rule.roundId !== 'non-category');
   const columns = rounds.map(r => ({ id: String(r.roundId), name: r.name }));
-  const people = new Map(players.map(p => [key(p.Name || p.name || p['Player Name'] || p.Player), p]));
-  const known = new Set(columns.map(c => c.id));
+  const people = new Map();
+  for (const player of players) {
+    if (!player) continue;
+    const field = Object.keys(player).find(h =>
+      /^(name|playername|fullname|player)$/i.test(h.replace(/[\s_-]/g, '')) && player[h]);
+    if (field) people.set(key(player[field]), player);
+  }
   const rows = teams.map(team => {
     const bought = sales.filter(s => key(s.team) === key(team.teamName));
     const squad = new Set([
-      ...members(team.owners, team.ownerName),
+      ...members(team.owners?.length ? team.owners : team.ownerPlayers, team.ownerName),
       ...members(team.iconPlayers, team.iconPlayer),
       ...members(team.retainedPlayers, team.retainedPlayer),
       ...bought.map(s => s.playerName || s.player)
     ].map(key).filter(Boolean));
     const counts = new Map();
-    if (rounds.length) for (const sale of bought) {
-      let id = String(sale.roundId || '');
-      const person = people.get(key(sale.playerName || sale.player));
-      // Legacy results have no recorded round. Never assign a sale to two rounds.
-      if (!id && person) {
-        const { matchedRules } = window.PlayerCategories.classify(person, event);
-        const matches = rounds.filter(r => matchedRules.includes(r.name));
-        if (matches.length === 1) id = String(matches[0].roundId);
+    // Match Admin Team Status: one squad member can qualify for multiple rounds.
+    for (const name of squad) {
+      const player = people.get(name);
+      if (!player || !columns.length) continue;
+      const { matchedRules } = window.PlayerCategories.classify(player, event);
+      for (const { id, name: label } of columns) {
+        if (matchedRules.includes(label)) counts.set(id, (counts.get(id) || 0) + 1);
       }
-      if (!known.has(id)) continue;
-      counts.set(id, (counts.get(id) || 0) + 1);
     }
     return { team, counts, size: squad.size };
   });

@@ -34,8 +34,11 @@ function Spotlight({ live, player, event, seconds }) {
         </div>
       </div>
       <div className="cast-stats">
-        {['Matches','Runs','Wickets','Catches'].map(k =>
-          <div key={k}>{k}<b>{field(k) || '–'}</b></div>)}
+        {[
+          ['Matches'], ['Runs'], ["30's", 'thirties'], ["50's", 'fifties'],
+          ["100's", 'hundreds'], ['Wickets'], ['Catches']
+        ].map(([label, alias]) =>
+          <div key={label}>{label}<b>{field(label) || (alias && field(alias)) || '–'}</b></div>)}
       </div>
       <div className="cast-bid">
         <div>{bid ? 'Current bid' : 'Base price'}<b>{money(bid || window.PlayerPricing.resolve(player, event, live.baseValue))}</b></div>
