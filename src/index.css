@@ -300,7 +300,18 @@ label {
   margin: 8px 0;
 }
 .player-categories strong { font-size: .8rem; color: var(--slate-400); }
-.career-editor { width: min(720px, 94%); margin: 32px auto; padding: clamp(16px, 4vw, 32px); }
+.public-page { max-width: 1800px; margin: 0 auto; }
+.spectator-photo {
+  width: 92vw; height: 90vh; margin: auto; padding: 0; border: 0;
+  background: transparent; cursor: zoom-out; overflow: hidden;
+}
+.spectator-photo::backdrop { background: rgb(0 0 0 / 90%); }
+.spectator-photo button {
+  position: absolute; top: 8px; right: 8px; width: 44px; height: 44px;
+  border-radius: 50%; border: 1px solid #64748b; background: #101825;
+  color: white; font-size: 26px; cursor: pointer;
+}
+.career-editor { width: 94%; max-width: 1800px; margin: 32px auto; padding: clamp(16px, 4vw, 32px); }
 .career-editor fieldset { border: 0; padding: 0; min-width: 0; }
 .career-editor label { display: grid; gap: 5px; margin: 10px 0; }
 .career-editor input, .career-editor select { padding: 10px; min-width: 0; font: inherit; border-radius: 6px; border: 1px solid var(--border-subtle); }

@@ -330,7 +330,7 @@ export default function TeamLogin({ eventCode = 'ESL2026', tournament, onNavigat
   const isMyBid = liveData && (liveData.currentBidder || '').toLowerCase() === (currentTeamInfo.teamName || '').toLowerCase();
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 20px' }}>
+    <div className="public-page" style={{ padding: '24px 20px' }}>
       {/* Franchise Top Bar */}
       <div className="glass-panel" style={{
         padding: '16px 24px',

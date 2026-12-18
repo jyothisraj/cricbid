@@ -217,7 +217,7 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
   }, [players, tournament, search, roleFilter, statusFilter, soldMap, unsoldSet, ownerMap, iconMap, retainedMap]);
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '24px 20px' }}>
+    <div className="public-page" style={{ padding: '24px 20px' }}>
       {/* Header */}
       <div className="glass-panel" style={{
         padding: '18px 24px',
@@ -230,7 +230,7 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <h1 style={{ fontSize: '1.4rem', color: '#FFFFFF', margin: 0, fontFamily: 'Outfit', fontWeight: 800 }}>
-            🏃 Registered Players
+            🏃 {tournament?.eventName?.trim() && tournament.eventName.trim() + ' \u2013 '}Registered Players
           </h1>
           <span className="badge badge-event">{currentEvent}</span>
           <span className="badge badge-gold">{filtered.length} Displayed</span>
@@ -682,15 +682,22 @@ export default function PlayerExplorer({ eventCode = 'ESL2026', tournament, onNa
               position: 'relative' 
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
-              <button 
+            <header className="glass-panel" style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+              gap: '12px', padding: '12px 18px', marginBottom: '8px', background: '#101825'
+            }}>
+              <h2 style={{ margin: 0, fontSize: '1.25rem', color: '#fff', overflowWrap: 'anywhere' }}>
+                {tournament?.eventName?.trim() || currentEvent}
+              </h2>
+              <button
+                aria-label="Close player profile"
                 onClick={() => setSelectedPlayer(null)}
                 className="btn btn-outline btn-sm"
-                style={{ background: 'rgba(15, 23, 42, 0.9)', borderRadius: '50%', width: '36px', height: '36px', padding: 0 }}
+                style={{ flexShrink: 0, borderRadius: '50%', width: '36px', height: '36px', padding: 0 }}
               >
                 ✕
               </button>
-            </div>
+            </header>
             {/* Render full PlayerProfileCard with stats */}
             <PlayerProfileCard eventCode={currentEvent} 
               tournament={tournament}

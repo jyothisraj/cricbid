@@ -33,7 +33,7 @@ export default function TournamentHub({ onNavigate }) {
   const liveEvents = events.filter(event => String(event?.status || '').trim().toLowerCase() === 'live');
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '32px 20px' }}>
+    <div className="public-page" style={{ padding: '32px 20px' }}>
       {/* Hero Banner */}
       <div style={{
         textAlign: 'center',

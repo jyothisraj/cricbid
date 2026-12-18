@@ -107,8 +107,9 @@ export default function PlayerProfileCard({ player, eventCode, tournament, liveD
   const badges = Array.isArray(player.badges) ? player.badges : [];
 
   const photoSize = isSpectator ? '140px' : '110px';
-  const largePhoto = Boolean(onEnlargePhoto && rawPhoto);
-  const PhotoFrame = largePhoto ? 'button' : 'div';
+  const canEnlarge = Boolean(onEnlargePhoto && rawPhoto);
+  const largePhoto = canEnlarge && !isSpectator;
+  const PhotoFrame = canEnlarge ? 'button' : 'div';
   const nameSize = isSpectator ? '2rem' : '1.5rem';
 
   return (
@@ -123,12 +124,12 @@ export default function PlayerProfileCard({ player, eventCode, tournament, liveD
       {/* Top Section: Photo + Core Info */}
       <div style={{ display: 'flex', gap: '22px', flexWrap: 'wrap', alignItems: 'flex-start', marginBottom: '20px' }}>
         <PhotoFrame
-          type={largePhoto ? 'button' : undefined}
-          aria-label={largePhoto ? `Enlarge photo of ${name}` : undefined}
-          onClick={largePhoto ? () => onEnlargePhoto(rawPhoto) : undefined}
+          type={canEnlarge ? 'button' : undefined}
+          aria-label={canEnlarge ? `Enlarge photo of ${name}` : undefined}
+          onClick={canEnlarge ? () => onEnlargePhoto(rawPhoto) : undefined}
           style={{
           padding: 0,
-          cursor: largePhoto ? 'zoom-in' : undefined,
+          cursor: canEnlarge ? 'zoom-in' : undefined,
           width: largePhoto ? 'min(480px, 100%)' : photoSize,
           height: largePhoto ? 'min(480px, 60vh)' : photoSize,
           borderRadius: '16px',

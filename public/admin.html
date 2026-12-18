@@ -426,7 +426,7 @@
             display: grid;
             grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
             gap: 20px;
-            min-height: 520px;
+            align-items: start;
         }
         .auction-col {
             background: #FFFFFF;
@@ -505,7 +505,11 @@
             justify-content: center;
             overflow: hidden;
         }
-        .admin-player-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .admin-player-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+        @media (min-width: 601px) {
+            /* Let the profile fields determine the height, regardless of portrait size. */
+            .admin-player-photo img { position: absolute; inset: 0; }
+        }
         .admin-player-photo .photo-initials {
             font-family: 'Outfit', sans-serif; font-size: 3.5rem; font-weight: 800;
             color: var(--primary); opacity: 0.35;
@@ -513,6 +517,19 @@
         .admin-player-photo .player-photo-frame {
             position: absolute; inset: 8px; border: 1px solid rgba(0, 0, 0, 0.06);
             border-radius: 8px; pointer-events: none; z-index: 1;
+        }
+        .pdl-group {
+            display: flex; flex-wrap: wrap; align-items: flex-start;
+            gap: 8px 12px; padding: 7px 0; border-bottom: 1px solid var(--slate-100);
+        }
+        .pdl-group > div { flex: 1 1 100px; min-width: 0; overflow-wrap: anywhere; }
+        .pdl-group:has(.pdl-age) > .pdl-age { flex: 0 1 48px; }
+        .pdl-group a { color: var(--primary); font-weight: 600; }
+        .pdl-group .pdl-info-label { letter-spacing: .35px; margin-bottom: 2px; }
+        @media (max-width: 600px) {
+            .admin-player-layout { flex-direction: column; }
+            .admin-player-photo { width: 100%; max-height: 320px; order: -1; }
+            .admin-player-photo img { object-fit: contain; max-height: 320px; }
         }
         .pdl-info-row {
             display: flex; align-items: center; gap: 10px;
@@ -7272,25 +7289,7 @@ function buildAdminPlayerDetailHtml(player) {
     const name = getPlayerName(player);
     const initials = getInitials(name);
     const photo = getPlayerPhoto(player);
-    const role = getRoleTag(player);
     const event = allEvents.find(e => e.eventCode === activeEventCode);
-
-    // Badges
-    let badges = '';
-    const baseVal = getPlayerBaseValue(player, activeEventCode);
-    if (baseVal > 0) badges += `<span class="pdl-badge" style="background:rgba(212,168,67,0.18);color:var(--bright-gold);border:1px solid rgba(212,168,67,0.35);font-weight:700;">💰 Base: ${formatNum(baseVal)}</span>`;
-    if (role) badges += `<span class="pdl-badge pdl-badge-role">${esc(role)}</span>`;
-    badges += PlayerCategories.badges(player, event, esc);
-    teams.forEach(t => {
-        if (t.iconPlayer === name || (t.iconPlayers && t.iconPlayers.includes(name))) badges += `<span class="pdl-badge pdl-badge-icon">&#11088; Icon — ${esc(t.teamName)}</span>`;
-        if (getTeamOwners(t).includes(name)) badges += `<span class="pdl-badge pdl-badge-owner">&#128081; Owner — ${esc(t.teamName)}</span>`;
-        if (t.retainedPlayer === name || (t.retainedPlayers && t.retainedPlayers.includes(name))) badges += `<span class="pdl-badge pdl-badge-retained">&#128274; Retained — ${esc(t.teamName)}</span>`;
-    });
-
-    // Photo
-    const photoHtml = photo
-        ? `<div class="player-photo-frame"></div><img src="${esc(photo)}" alt="${esc(name)}" onerror="this.remove()">`
-        : `<div class="player-photo-frame"></div><span class="photo-initials">${initials}</span>`;
 
     // Fields
     const regular = [], batting = [], bowling = [];
@@ -7311,18 +7310,45 @@ function buildAdminPlayerDetailHtml(player) {
     const fielding = ['Catches', 'Runouts', 'Stumpings'].map(header => ({
         header, value: values.get(header) ?? '0', icon: header === 'Catches' ? '&#129508;' : '&#127919;'
     }));
+    const groups = [
+        [['Mobile Number', /^(mobile(number|no)?|phone(number|no)?|contactnumber)$/], ['Date of Birth', /^(dob|dateofbirth|birthdate)$/], ['Age', /^age$/]],
+        [['Batting profile', /^batting(profile|style)$/], ['Bowling profile', /^bowling(profile|style)$/]],
+        [['Cricketing profile', /^(cricketingprofile|cricketprofile|playingrole|playerrole|role)$/],
+         ['Total matches', /^(total)?matches(played)?$/],
+         ['CricHeroes', /^cricheroe?s(profile)?(link|url)?$/]]
+    ];
+    const grouped = new Map();
     playerHeaders.forEach(h => {
-        if (fieldLabel(h)) return;
-        if (isNameField(h) || isPhotoField(h) || _isHidden(h) || _isClub(h)) return;
+        const key = h.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (/^(transferredticket|tickettransferred|bookingid)/.test(key)) return;
+        if (fieldLabel(h) || isNameField(h) || isPhotoField(h) || _isHidden(h) || _isClub(h)) return;
         const val = PlayerCategories.fieldValue(player,h,event);
         if (val == null || !String(val).trim()) return;
+        const slot = groups.flat().find(([, pattern]) => pattern.test(key));
+        if (slot) {
+            grouped.set(slot[0], String(val).trim());
+            return;
+        }
         const e = { header: h, value: String(val), icon: _icon(h) };
         if (_isBat(h)) batting.push(e);
         else if (_isBowl(h)) bowling.push(e);
         else regular.push(e);
     });
 
-    let infoHtml = regular.map(f => `<div class="pdl-info-row"><div class="pdl-info-icon">${f.icon}</div><div><div class="pdl-info-label">${esc(f.header)}</div><div class="pdl-info-value">${esc(f.value)}</div></div></div>`).join('');
+    let infoHtml = groups.map(group => {
+        const cells = group.map(([label]) => {
+            const value = grouped.get(label);
+            if (!value) return '';
+            if (label === 'CricHeroes') {
+                if (!/^https:\/\/(?:www\.)?(?:cricheroes\.com|chshare\.link)\//i.test(value)) return '';
+                const href = esc(value).replace(/"/g, '&quot;');
+                return `<div><div class="pdl-info-label">CricHeroes</div><a class="pdl-info-value" aria-label="View CricHeroes profile" href="${href}" target="_blank" rel="noopener noreferrer">View</a></div>`;
+            }
+            return `<div${label === 'Age' ? ' class="pdl-age"' : ''}><div class="pdl-info-label">${label}</div><div class="pdl-info-value">${esc(value)}</div></div>`;
+        }).join('');
+        return cells ? `<div class="pdl-group">${cells}</div>` : '';
+    }).join('');
+    infoHtml += regular.map(f => `<div class="pdl-info-row"><div class="pdl-info-icon">${f.icon}</div><div><div class="pdl-info-label">${esc(f.header)}</div><div class="pdl-info-value">${esc(f.value)}</div></div></div>`).join('');
     if (batting.length) infoHtml += `<div class="pdl-stats-group"><div class="pdl-stats-header"><span>&#127951;</span> Batting Record</div><div class="pdl-stats-tiles">${batting.map(f => `<div class="pdl-stat-tile"><div class="pdl-stat-icon">${f.icon}</div><div class="pdl-stat-value">${esc(f.value)}</div><div class="pdl-stat-label">${esc(f.header)}</div></div>`).join('')}</div></div>`;
     if (bowling.length) infoHtml += `<div class="pdl-stats-group"><div class="pdl-stats-header"><span>&#127936;</span> Bowling Record</div><div class="pdl-stats-tiles">${bowling.map(f => `<div class="pdl-stat-tile"><div class="pdl-stat-icon">${f.icon}</div><div class="pdl-stat-value">${esc(f.value)}</div><div class="pdl-stat-label">${esc(f.header)}</div></div>`).join('')}</div></div>`;
     infoHtml += `<div class="pdl-stats-group"><div class="pdl-stats-header"><span>&#129508;</span> Fielding Record</div><div class="pdl-stats-tiles">${fielding.map(f => `<div class="pdl-stat-tile"><div class="pdl-stat-icon">${f.icon}</div><div class="pdl-stat-value">${esc(f.value)}</div><div class="pdl-stat-label">${esc(f.header)}</div></div>`).join('')}</div></div>`;
@@ -7331,7 +7357,6 @@ function buildAdminPlayerDetailHtml(player) {
         <div class="admin-player-layout">
             <div class="admin-player-info">
                 <div class="pdl-name">${esc(name)}</div>
-                ${badges ? `<div class="pdl-badges">${badges}</div>` : ''}
                 ${infoHtml}
             </div>
             <div class="admin-player-photo">

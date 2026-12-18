@@ -12,6 +12,23 @@ import PlayerProfileCard from '../components/PlayerProfileCard';
 
 import StreamStage from './StreamStage';
 
+function SpectatorProfile(props) {
+  const [photo, setPhoto] = useState(null);
+  const dialog = React.useRef(null);
+  const name = props.player.Name || props.player.name || 'Player';
+  return <>
+    <PlayerProfileCard {...props} isSpectator onEnlargePhoto={src => {
+      setPhoto(src);
+      dialog.current.showModal();
+    }} />
+    <dialog ref={dialog} className="spectator-photo" aria-label={name + ' photo'}
+      onClick={() => dialog.current.close()} onClose={() => setPhoto(null)}>
+      {photo && <ImageWithFallback src={photo} alt={name} size="w1600" style={{ objectFit: 'contain' }} />}
+      <button type="button" aria-label="Close photo">×</button>
+    </dialog>
+  </>;
+}
+
 export default function PublicDashboard({ stream = false, eventCode = 'ESL2026', tournament, onNavigate, offline = false }) {
   const currentEvent = (eventCode || 'ESL2026').toUpperCase();
 
@@ -105,7 +122,7 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
     : teams.filter(t => (t.teamName || '').toLowerCase() === selectedTeamFilter.toLowerCase());
 
   return (
-    <div style={{ maxWidth: '1300px', margin: '0 auto', padding: '24px 20px' }}>
+    <div className="public-page" style={{ padding: '24px 20px' }}>
       {/* Header */}
       <div className="glass-panel" style={{
         padding: '16px 24px',
@@ -118,7 +135,7 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <h1 style={{ fontSize: '1.4rem', color: '#FFFFFF', margin: 0 }}>
-            🖥️ Spectator Stage
+            🖥️ {tournament?.eventName?.trim() && tournament.eventName.trim() + ' \u2013 '}Spectator Stage
           </h1>
           <span className="badge badge-event">{currentEvent}</span>
           <span className="badge badge-live">● LIVE STAGE</span>
@@ -229,7 +246,7 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
 
           {cp ? (
             <div>
-              <PlayerProfileCard eventCode={currentEvent} tournament={tournament} player={mergedPlayer} liveData={liveData} isSpectator={true} />
+              <SpectatorProfile key={cpName} eventCode={currentEvent} tournament={tournament} player={mergedPlayer} liveData={liveData} />
 
               {/* Price Banner */}
               <div style={{
