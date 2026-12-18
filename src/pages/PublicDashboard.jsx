@@ -10,7 +10,9 @@ import {
 import ImageWithFallback from '../components/ImageWithFallback';
 import PlayerProfileCard from '../components/PlayerProfileCard';
 
-export default function PublicDashboard({ eventCode = 'ESL2026', tournament, onNavigate, offline = false }) {
+import StreamStage from './StreamStage';
+
+export default function PublicDashboard({ stream = false, eventCode = 'ESL2026', tournament, onNavigate, offline = false }) {
   const currentEvent = (eventCode || 'ESL2026').toUpperCase();
 
   const [liveData, setLiveData] = useState(null);
@@ -93,6 +95,11 @@ export default function PublicDashboard({ eventCode = 'ESL2026', tournament, onN
   const totalAuctionSpent = soldList.reduce((sum, s) => sum + (parseFloat(s.price || s.soldPrice) || 0), 0);
 
   const [selectedTeamFilter, setSelectedTeamFilter] = useState('ALL');
+  if (stream) return <StreamStage {...{
+    currentEvent, tournament, liveData, teams, allPlayers, mergedPlayer, soldList,
+    unsoldList, highestSoldPlayer, overallHighestBid, totalAuctionSpent
+  }} seconds={!offline && timerData?.running ? secondsLeft : null} />;
+
   const filteredTeams = selectedTeamFilter === 'ALL'
     ? teams
     : teams.filter(t => (t.teamName || '').toLowerCase() === selectedTeamFilter.toLowerCase());

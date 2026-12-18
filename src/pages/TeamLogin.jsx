@@ -160,7 +160,7 @@ export default function TeamLogin({ eventCode = 'ESL2026', tournament, onNavigat
         }
         if (!Number.isFinite(amount) || amount > maxBidAmount || (!opening && amount <= current)) return;
         return { ...live, currentBid: amount, currentBidder: currentTeamInfo.teamName, lastBidTime: Date.now() };
-      }, undefined, false);
+      }, undefined, true);
       if (!result.committed) alert('Bid declined. Check the latest bid and your available purse.');
     } catch (err) {
       console.error('Bid error:', err);

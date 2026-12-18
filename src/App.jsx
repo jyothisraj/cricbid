@@ -7,7 +7,7 @@ import PlayerStatsEditor from './pages/PlayerStatsEditor';
 import Admin from './pages/Admin';
 import { getDb } from './services/api';
 
-function AuctionScreen({ eventCode, teamView, playersView, statsView, profileView, onNavigate }) {
+function AuctionScreen({ eventCode, stream, teamView, playersView, statsView, profileView, onNavigate }) {
   const [event, setEvent] = useState(null);
   useEffect(() => {
     let active = true;
@@ -29,7 +29,7 @@ function AuctionScreen({ eventCode, teamView, playersView, statsView, profileVie
   if (playersView) return <PlayerExplorer eventCode={eventCode} tournament={event} onNavigate={onNavigate} />;
   if (!event) return <p>Loading auction…</p>;
   if (teamView && event.auctionMode !== 'offline') return <TeamLogin tournament={event} eventCode={eventCode} onNavigate={onNavigate} />;
-  return <PublicDashboard tournament={event} eventCode={eventCode} onNavigate={onNavigate} offline={event.auctionMode === 'offline'} />;
+  return <PublicDashboard stream={stream} tournament={event} eventCode={eventCode} onNavigate={onNavigate} offline={event.auctionMode === 'offline'} />;
 }
 
 class ErrorBoundary extends React.Component {
@@ -101,6 +101,10 @@ export default function App() {
   const segments = cleanPath.split('/').filter(Boolean);
   const route = segments[0] || '';
   const paramEventCode = segments[1] || queryParams.get('event') || queryParams.get('code') || 'ESL2026';
+
+  if (route === 'stream' && segments[1]) {
+    return <ErrorBoundary key={currentPath}><AuctionScreen stream eventCode={paramEventCode.toUpperCase()} /></ErrorBoundary>;
+  }
 
   let pageContent = null;
   if (route === 'team-login' || route === 'team-view' || route === 'team_view') {

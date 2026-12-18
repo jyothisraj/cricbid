@@ -819,24 +819,13 @@ function soldPlayer(data) {
   removePlayerFromLog(data.playerName, eventCode);
 
   const hasEventCodeCol = String(logSheet.getRange('A1').getValue() || '').trim().toLowerCase() === 'event code';
-  if (hasEventCodeCol) {
-    logSheet.appendRow([
-      eventCode,
-      data.playerName,
-      'Sold',
-      data.teamName,
-      parseFloat(data.price) || 0,
-      new Date().toISOString()
-    ]);
-  } else {
-    logSheet.appendRow([
-      data.playerName,
-      'Sold',
-      data.teamName,
-      parseFloat(data.price) || 0,
-      new Date().toISOString()
-    ]);
+  const sale = [data.playerName, 'Sold', data.teamName, parseFloat(data.price) || 0, new Date().toISOString()];
+  if (hasEventCodeCol) sale.unshift(eventCode);
+  if (data.roundId) {
+    sale[eventColumn(logSheet, 'Round ID') - 1] = data.roundId;
+    sale[eventColumn(logSheet, 'Round Pass') - 1] = Number(data.roundPass) || 1;
   }
+  logSheet.appendRow(Array.from(sale, value => value ?? ''));
 
   // Deduct team purse
   const teamSheet = ss.getSheetByName(TEAMS_SHEET);

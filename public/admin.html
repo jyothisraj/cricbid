@@ -656,21 +656,27 @@
         }
 
         .auction-status-bar {
-            display: flex;
-            justify-content: center;
-            gap: 16px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 238px), 1fr));
+            gap: 12px;
             margin-bottom: 20px;
-            flex-wrap: wrap;
         }
-        .status-chip {
-            padding: 7px 18px;
-            border-radius: 20px;
-            font-size: 0.84rem;
-            font-weight: 700;
+        .auction-summary {
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 12px 14px;
+            min-width: 0;
         }
-        .status-chip.sold { background: var(--green-subtle); color: var(--green); border: 1px solid var(--green-border); }
-        .status-chip.unsold { background: var(--red-subtle); color: var(--red); border: 1px solid var(--red-border); }
-        .status-chip.remaining { background: var(--primary-subtle); color: var(--primary); border: 1px solid var(--primary-border); }
+        .auction-summary:first-child { background: var(--primary-subtle); border-color: var(--primary-border); }
+        .auction-summary h3 { margin: 0 0 10px; font-size: .94rem; overflow-wrap: anywhere; }
+        .auction-summary dl { display: grid; grid-template-columns: 1.3fr 1fr 1fr; margin: 0; text-align: center; }
+        .auction-summary dl div + div { border-left: 1px solid var(--border); }
+        .auction-summary dt { font-size: .74rem; font-weight: 600; }
+        .auction-summary dd { margin: 3px 0 0; font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+        .auction-summary .remaining { color: var(--primary); }
+        .auction-summary .sold { color: var(--green); }
+        .auction-summary .unsold { color: var(--red); }
 
         .empty-state {
             text-align: center; padding: 60px 20px; color: var(--slate-500);
@@ -879,6 +885,31 @@
         }
 
         /* ---- Sold/Unsold Log ---- */
+        .auction-overview {
+            display: grid;
+            grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+            gap: 18px;
+            margin-top: 24px;
+            align-items: start;
+        }
+        .auction-overview .card { min-width: 0; margin: 0; padding: 18px; }
+        .auction-overview h3 { margin: 0; font: 700 1.1rem 'Outfit', sans-serif; }
+        .overview-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+        .overview-badge { color: var(--primary); background: var(--primary-subtle); border-radius: 14px; padding: 4px 10px; font-size: .78rem; font-weight: 700; }
+        .overview-scroll { overflow: auto; max-height: 540px; }
+        .squad-table { width: 100%; border-spacing: 0; font-size: .82rem; font-variant-numeric: tabular-nums; }
+        .squad-table :is(th, td) { padding: 12px 9px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+        .squad-table th:first-child { position: sticky; left: 0; text-align: left; background: white; max-width: 165px; white-space: normal; overflow-wrap: anywhere; }
+        .squad-table thead th { position: sticky; top: 0; z-index: 1; font-size: .76rem; color: var(--primary); background: var(--primary-subtle); }
+        .squad-table thead th:first-child { z-index: 2; background: #eff4ff; }
+        .squad-table td:nth-child(2) { color: var(--primary); font-weight: 700; }
+        .squad-table td:nth-child(3) { color: var(--green); font-weight: 700; }
+        .squad-table tbody tr:hover > * { background: var(--slate-50); }
+        .auction-overview .log-entry { flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere; }
+        @media (max-width: 1000px) {
+            .auction-overview { grid-template-columns: minmax(0, 1fr); }
+            .auction-overview .card { padding: 12px; }
+        }
         .log-entry {
             display: flex;
             align-items: center;
@@ -1860,6 +1891,7 @@
                 </div>
             </div>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <a id="btnLiveStream" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Stream</a>
                 <a id="btnLivePublicScreen" href="public-dashboard.html?event=ESL2026" target="_blank" class="btn btn-sm" style="background:rgba(37,99,235,0.08);color:var(--primary);text-decoration:none;display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:7px 14px;border-radius:8px;">
                     <span>🖥️</span> Public Screen
                 </a>
@@ -1888,21 +1920,21 @@
         </div>
     </div>
 
-    <!-- Combined Auction Log Section -->
-    <div class="card" style="margin-top:24px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--border);padding-bottom:12px;">
-            <div style="display:flex;align-items:center;gap:10px;">
-                <span style="font-size:1.2rem;">📋</span>
-                <h3 style="margin:0;font-size:1.1rem;font-family:'Outfit',sans-serif;">Auction Results &amp; Activity Log</h3>
+    <div class="auction-overview">
+        <section class="card">
+            <div class="overview-title">
+                <h3>Team Status</h3>
+                <span id="auctionTeamCount" class="overview-badge"></span>
             </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-                <span style="font-size:0.8rem;color:var(--slate-500);">Event:</span>
-                <span id="auctionLogEventBadge" style="font-size:0.75rem;padding:3px 10px;border-radius:12px;background:var(--primary-subtle);color:var(--primary);font-weight:700;">ESL2026</span>
+            <div class="overview-scroll" id="auctionTeamOverview"></div>
+        </section>
+        <section class="card">
+            <div class="overview-title">
+                <h3>Auction Log</h3>
+                <span id="auctionLogEventBadge" class="overview-badge"></span>
             </div>
-        </div>
-        <div id="auctionLogContainer">
-            <p style="color:var(--slate-500);font-size:0.9rem;">Loading...</p>
-        </div>
+            <div class="overview-scroll" id="auctionLogContainer"></div>
+        </section>
     </div>
 
     <!-- Quick Tournament Auction Reset Link -->
@@ -2125,19 +2157,29 @@ function fbClearTimer() {
     }
 }
 
-let fbLiveBidListenerRef = null;
-let fbLiveBidderListenerRef = null;
+let stopBidListener;
+let latestLiveBid = null;
 
-// Listen for incoming bids from team owners for active event
+function rememberConfirmedBid(data) {
+    const bid = Number(data?.currentBid);
+    const bidder = data?.currentBidder;
+    const top = bidHistory[bidHistory.length - 1];
+    if (bid > 0 && bidder && (top?.bid !== bid || top?.bidder !== bidder)) recordBid(bid, bidder);
+}
+
 function fbListenForBids() {
     if (!db) return;
-    if (fbLiveBidListenerRef) fbLiveBidListenerRef.off();
-    if (fbLiveBidderListenerRef) fbLiveBidderListenerRef.off();
-
-    fbLiveBidListenerRef = db.ref(`auctions/${activeEventCode}/live/currentBid`);
-    fbLiveBidListenerRef.on('value', snap => {
-        const bid = parseFloat(snap.val()) || 0;
-        if (bid > 0 && timerInterval && timerSeconds > 0) {
+    stopBidListener?.();
+    latestLiveBid = null;
+    const code = activeEventCode;
+    const ref = db.ref(`auctions/${code}/live`);
+    const onLive = snap => {
+        if (code !== activeEventCode) return;
+        const previousBid = Number(latestLiveBid?.currentBid) || 0;
+        latestLiveBid = snap.val();
+        if (latestLiveBid?.status !== 'bidding') return;
+        const bid = Number(latestLiveBid.currentBid) || 0;
+        if (bid !== previousBid && bid > 0 && timerInterval && timerSeconds > 0) {
             if (timerSeconds < TIMER_INCREMENT) {
                 timerSeconds = TIMER_INCREMENT;
                 const display = document.getElementById('timerDisplay');
@@ -2149,48 +2191,46 @@ function fbListenForBids() {
             }
         }
         updateAdminBidDisplay();
-    });
-
-    fbLiveBidderListenerRef = db.ref(`auctions/${activeEventCode}/live/currentBidder`);
-    fbLiveBidderListenerRef.on('value', snap => {
-        updateAdminBidDisplay();
-    });
+        if (!pendingOfflineBids) rememberConfirmedBid(latestLiveBid);
+    };
+    ref.on('value', onLive);
+    stopBidListener = () => ref.off('value', onLive);
 }
 
 function updateAdminBidDisplay() {
-    if (!db) return;
-    db.ref(`auctions/${activeEventCode}/live`).once('value', snap => {
-        const data = snap.val();
-        if (!data || data.status !== 'bidding') return;
-        const bidInfo = document.getElementById('bidInfo');
-        if (!bidInfo) return;
-        const bid = parseFloat(data.currentBid) || 0;
-        const bidder = data.currentBidder || '';
-        for (const button of document.querySelectorAll('#teamStatsPanel [data-bid-team]')) {
-            const team = teams[Number(button.dataset.bidTeam)];
-            if (!team) continue;
-            const leading = team.teamName === bidder;
-            const { toBuy, maxBid } = getTeamBidCapacity(team);
-            const minimum = BidLevels.minimum(bid, data.bidLevels);
-            if (button.hasAttribute('data-custom-bid')) {
-                button.dataset.minimum = minimum;
-                button.disabled = !bidder || leading || !toBuy || Math.ceil(minimum / 1000) * 1000 > maxBid;
-                continue;
-            }
-            if (button.hasAttribute('data-max-bid')) {
-                button.disabled = !bidder || leading || !toBuy || maxBid <= bid;
-                continue;
-            }
-            button.disabled = leading || !toBuy || maxBid < (bidder ? minimum : Number(data.baseValue));
-            button.textContent = leading ? 'Highest bidder' : 'Bid';
+    const data = latestLiveBid;
+    if (!data || data.status !== 'bidding') return;
+    const bidInfo = document.getElementById('bidInfo');
+    if (!bidInfo) return;
+    const bid = parseFloat(data.currentBid) || 0;
+    const bidder = data.currentBidder || '';
+    const capacities = new Map();
+    const minimum = BidLevels.minimum(bid, data.bidLevels);
+    for (const button of document.querySelectorAll('#teamStatsPanel [data-bid-team]')) {
+        const team = teams[Number(button.dataset.bidTeam)];
+        if (!team) continue;
+        const leading = team.teamName === bidder;
+        if (!capacities.has(team)) capacities.set(team, getTeamBidCapacity(team));
+        const { toBuy, maxBid } = capacities.get(team);
+        if (button.hasAttribute('data-custom-bid')) {
+            button.dataset.minimum = minimum;
+            button.disabled = !bidder || leading || !toBuy || Math.ceil(minimum / 1000) * 1000 > maxBid;
+            continue;
         }
-        if (bid > 0 && bidder) {
-            bidInfo.innerHTML = `<strong style="color:var(--bright-gold);font-size:1.5rem;">${formatNum(bid)}</strong> by <span style="color:var(--text-gold);font-weight:600;">${esc(bidder)}</span>`;
-        } else {
-            const bv = parseFloat(data.baseValue) || MIN_PLAYER_VALUE;
-            bidInfo.innerHTML = `<span style="color:var(--text-secondary);">Base Value: <strong style="color:var(--bright-gold);">${formatNum(bv)}</strong> — ${isOfflineAuction() ? "Select a team to bid" : "Waiting for PICK..."} </span>`;
+        if (button.hasAttribute('data-max-bid')) {
+            button.disabled = !bidder || leading || !toBuy || maxBid <= bid;
+            continue;
         }
-    });
+        button.disabled = leading || !toBuy || maxBid < (bidder ? minimum : Number(data.baseValue));
+        button.textContent = leading ? 'Highest bidder' : 'Bid';
+    }
+    if (bid > 0 && bidder) {
+        bidInfo.innerHTML = `<strong style="color:var(--bright-gold);font-size:1.5rem;">${formatNum(bid)}</strong> by <span style="color:var(--text-gold);font-weight:600;">${esc(bidder)}</span>`;
+    } else {
+        const bv = parseFloat(data.baseValue) || MIN_PLAYER_VALUE;
+        bidInfo.innerHTML = `<span style="color:var(--text-secondary);">Base Value: <strong style="color:var(--bright-gold);">${formatNum(bv)}</strong> — ${isOfflineAuction() ? "Select a team to bid" : "Waiting for PICK..."} </span>`;
+    }
+    if (pendingOfflineBids) bidInfo.insertAdjacentHTML('beforeend', ' <small>Saving…</small>');
 }
 
 function getTeamOwners(t) {
@@ -2309,7 +2349,7 @@ function fbBroadcastLog() {
     const evLog = getActiveEventLog();
     const sold = evLog.filter(l => l.status === 'Sold').map(l => ({
         eventCode: l.eventCode || activeEventCode,
-        playerName: l.playerName, team: l.team, price: l.price
+        playerName: l.playerName, team: l.team, price: l.price, roundId: l.roundId || ''
     }));
     const unsold = evLog.filter(l => l.status === 'Unsold').map(l => ({
         eventCode: l.eventCode || activeEventCode,
@@ -2499,31 +2539,6 @@ function undoLastBid() {
     updateUndoBtn();
 }
 
-let fbHistoryRef = null;
-function fbListenForBidsWithHistory() {
-    if (!db) return;
-    if (fbHistoryRef) fbHistoryRef.off();
-    let lastKnownBid = 0;
-    let lastKnownBidder = '';
-
-    fbHistoryRef = db.ref(`auctions/${activeEventCode}/live`);
-    fbHistoryRef.on('value', snap => {
-        const data = snap.val();
-        if (!data || data.status !== 'bidding') return;
-        const bid = parseFloat(data.currentBid) || 0;
-        const bidder = data.currentBidder || '';
-
-        if (bid > 0 && bidder && (bid !== lastKnownBid || bidder !== lastKnownBidder)) {
-            const top = bidHistory.length > 0 ? bidHistory[bidHistory.length - 1] : null;
-            if (!top || top.bid !== bid || top.bidder !== bidder) {
-                recordBid(bid, bidder);
-            }
-        }
-        lastKnownBid = bid;
-        lastKnownBidder = bidder;
-    });
-}
-
 // ===================== EVENT MANAGEMENT =====================
 async function loadEvents() {
     allEvents = [];
@@ -2641,6 +2656,7 @@ function renderActiveEventSelector() {
     }
     const logBadge = document.getElementById('auctionLogEventBadge');
     if (logBadge) logBadge.textContent = activeEventCode;
+    document.getElementById('btnLiveStream').href = '/stream/' + encodeURIComponent(activeEventCode);
     const pubBtn = document.getElementById('btnLivePublicScreen');
     if (pubBtn) pubBtn.href = `public-dashboard.html?event=${encodeURIComponent(activeEventCode)}`;
     const portalBtn = document.getElementById('btnLiveTeamPortal');
@@ -2685,7 +2701,6 @@ function changeActiveEvent(code) {
     }
 
     fbListenForBids();
-    fbListenForBidsWithHistory();
     loadAll();
 }
 
@@ -3384,7 +3399,8 @@ async function saveEditEvent() {
         applyActiveEventSettings();
     }
 
-    renderRoundControls();
+    renderAuctionStatusBar();
+    renderTeamOverview();
     renderPlayersTable();
     const profile = document.getElementById('stagePlayerProfile');
     if (code === activeEventCode && currentPlayerObj && profile) {
@@ -4336,6 +4352,7 @@ function switchTab(tab) {
         el.classList.add('active');
         el.style.display = 'block';
     }
+    if (tab === 'auction' || tab === 'log') renderAuctionLog();
     if (tab === 'players') {
         renderPlayersTable();
         renderPlayerEventSelectors();
@@ -6239,11 +6256,45 @@ function saveSettings() { return saveEventSettings(); }
 function confirmReset() { return confirmResetEventAuction(activeEventCode); }
 
 // ===================== AUCTION =====================
+function matchesAuctionRound(round, rounds, matchedRules) {
+    if (round.roundId !== 'non-category') return matchedRules.includes(round.name);
+    return !rounds.some(r => r.roundId !== 'non-category' && matchedRules.includes(r.name));
+}
+
+function auctionSummary({ event, rounds }, players, log) {
+    const card = name => ({ name, remaining: 0, sold: 0, unsold: 0 });
+    const overall = card('Overall');
+    const cards = rounds.map(round => card(round.name));
+    const results = new Map(log.map(entry => [entry.playerName || entry.player, entry.status]));
+    for (const player of players) {
+        const status = results.get(getPlayerName(player));
+        const key = status === 'Sold' ? 'sold' : status === 'Unsold' ? 'unsold' : 'remaining';
+        overall[key]++;
+        if (!rounds.length) continue;
+        const { matchedRules } = PlayerCategories.classify(player, event);
+        rounds.forEach((round, index) => {
+            if (matchesAuctionRound(round, rounds, matchedRules)) cards[index][key]++;
+        });
+    }
+    return [overall, ...cards];
+}
+
 function renderAuctionStatusBar() {
-    renderRoundControls();
-    const evLog = getActiveEventLog();
-    const sold = evLog.filter(l => l.status === 'Sold').length;
-    const unsold = evLog.filter(l => l.status === 'Unsold').length;
+    const state = auctionRound();
+    renderRoundControls(state);
+    const cards = auctionSummary(state, auctionPool(), getActiveEventLog());
+    document.getElementById('auctionStatusBar').innerHTML = cards.map(c => `
+        <section class="auction-summary">
+            <h3>${esc(c.name)}</h3>
+            <dl>
+                <div class="remaining"><dt>Remaining</dt><dd>${c.remaining}</dd></div>
+                <div class="sold"><dt>Sold</dt><dd>${c.sold}</dd></div>
+                <div class="unsold"><dt>Unsold</dt><dd>${c.unsold}</dd></div>
+            </dl>
+        </section>`).join('');
+}
+
+function auctionPool() {
     const preAssigned = new Set();
     const evTeams = getActiveEventTeams();
     evTeams.forEach(t => {
@@ -6253,13 +6304,7 @@ function renderAuctionStatusBar() {
         if (t.retainedPlayers && Array.isArray(t.retainedPlayers)) t.retainedPlayers.forEach(p => p && preAssigned.add(p));
         else if (t.retainedPlayer) t.retainedPlayer.split(',').forEach(p => p.trim() && preAssigned.add(p.trim()));
     });
-    const eligibleTotal = getActiveEventPlayers().filter(p => PlayerCategories.isAuctionActive(p) && !preAssigned.has(getPlayerName(p))).length;
-    const remaining = Math.max(0, eligibleTotal - sold - unsold);
-    document.getElementById('auctionStatusBar').innerHTML = `
-        <span class="status-chip sold">Sold: ${sold}</span>
-        <span class="status-chip remaining">Remaining: ${remaining}</span>
-        <span class="status-chip unsold">Unsold: ${unsold}</span>
-    `;
+    return getActiveEventPlayers().filter(p => PlayerCategories.isAuctionActive(p) && !preAssigned.has(getPlayerName(p)));
 }
 
 function auctionRound() {
@@ -6274,8 +6319,7 @@ function auctionRound() {
     return { event, rounds, key, round, pass };
 }
 
-function renderRoundControls() {
-    const { rounds, round, pass } = auctionRound();
+function renderRoundControls({ rounds, round, pass } = auctionRound()) {
     document.getElementById('roundControls').hidden = !round;
     if (!round) return;
     const select = document.getElementById('roundSelect');
@@ -6304,27 +6348,14 @@ function retryRoundUnsold() {
 }
 
 function getAvailablePlayers(retryCandidates = false) {
-    const { event, round, pass } = auctionRound();
+    const { event, rounds, round, pass } = auctionRound();
     const results = new Map(getActiveEventLog().map(entry => [entry.playerName, entry]));
-    const preAssigned = new Set();
-    const evTeams = getActiveEventTeams();
-    evTeams.forEach(t => {
-        getTeamOwners(t).forEach(o => preAssigned.add(o));
-        if (t.iconPlayer) preAssigned.add(t.iconPlayer);
-        if (t.iconPlayers && Array.isArray(t.iconPlayers)) t.iconPlayers.forEach(p => p && preAssigned.add(p));
-        if (t.retainedPlayers && Array.isArray(t.retainedPlayers)) t.retainedPlayers.forEach(p => p && preAssigned.add(p));
-        else if (t.retainedPlayer) t.retainedPlayer.split(',').forEach(p => p.trim() && preAssigned.add(p.trim()));
-    });
-    return getActiveEventPlayers().filter(p => {
+    return auctionPool().filter(p => {
         const name = getPlayerName(p);
-        if (!PlayerCategories.isAuctionActive(p) || preAssigned.has(name)) return false;
         const entry = results.get(name);
         if (!round) return !entry;
         const matches = PlayerCategories.classify(p, event).matchedRules;
-        const eligible = round.roundId === 'non-category'
-            ? !event.playerCategories.some(rule => rule.roundId && matches.includes(rule.name))
-            : matches.includes(round.name);
-        if (!eligible) return false;
+        if (!matchesAuctionRound(round, rounds, matches)) return false;
         if (!retryCandidates && pass === 1) return !entry;
         return entry?.status === 'Unsold' && entry.roundId === round.roundId &&
             (retryCandidates || (Number(entry.roundPass) || 1) < pass);
@@ -6429,6 +6460,7 @@ function pickNextPlayer() {
     // currentBid starts at 0 — teams must PICK first to claim at base value
     fbBroadcastLive({
         status: 'bidding',
+        roundName: auctionRound().round?.name || '',
         currentPlayer: Object.assign({}, player, {
             name: name,
             Name: name,
@@ -6485,12 +6517,20 @@ async function placeOfflineBid(teamName, useMax = false, custom = null) {
             }
             if (!Number.isSafeInteger(next) || next > maxBid) return;
             return { ...live, currentBid: next, currentBidder: teamName, lastBidTime: Date.now() };
-        }, undefined, false);
+        }, undefined, true);
+        // Local updates keep the controls responsive. Only committed bids belong in undo history.
+        if (result.committed && activeEventCode === code && currentPlayerObj && getPlayerName(currentPlayerObj) === playerName) {
+            rememberConfirmedBid(result.snapshot.val());
+        }
         if (!result.committed) toast('Bid declined. Check the active player and the maximum bid for this team.', 'error');
     } catch (error) {
         toast('Could not record the bid. ' + error.message, 'error');
     } finally {
         pendingOfflineBids--;
+        if (!pendingOfflineBids && latestLiveBid?.status === 'bidding') {
+            rememberConfirmedBid(latestLiveBid);
+            updateAdminBidDisplay();
+        }
     }
 }
 
@@ -6571,7 +6611,6 @@ function showPlayerOnStage(player) {
     }
     updateAdminBidDisplay();
     renderTeamBidCheckboxes();
-    fbListenForBidsWithHistory();
 }
 
 function toggleTimer() {
@@ -6757,8 +6796,11 @@ async function confirmSold() {
         currentBidder: ''
     });
 
+    const { round: saleRound, pass: salePass } = auctionRound();
+    const saleFields = saleRound ? { roundId: saleRound.roundId, roundPass: salePass } : {};
     const res = await apiPost({
         action: 'soldPlayer',
+        ...saleFields,
         eventCode: activeEventCode,
         playerName: playerName,
         teamName: teamName,
@@ -6770,7 +6812,7 @@ async function confirmSold() {
 
     // Update local log immediately so it's not overwritten by stale backend data
     auctionLog = auctionLog.filter(l => l.playerName !== playerName || (l.eventCode || 'ESL2026') !== activeEventCode);
-    auctionLog.push({ playerName, team: teamName, price: parseFloat(price), status: 'Sold', eventCode: activeEventCode });
+    auctionLog.push({ playerName, team: teamName, price: parseFloat(price), status: 'Sold', ...saleFields, eventCode: activeEventCode });
     fbBroadcastLog();
     const winTeam = allTeams.find(t => (t.teamName || '').toLowerCase() === teamName.toLowerCase() && (t.eventCode || 'ESL2026') === activeEventCode);
     if (winTeam) {
@@ -6841,7 +6883,44 @@ async function reenterPlayer(playerName) {
 }
 
 // ===================== AUCTION LOG =====================
+function renderTeamOverview() {
+    const { event, rounds } = auctionRound();
+    const columns = rounds.filter(round => round.roundId !== 'non-category');
+    const players = new Map(getActiveEventPlayers().map(p => [getPlayerName(p), p]));
+    const roster = getActiveEventTeams();
+    document.getElementById('auctionTeamCount').textContent = roster.length + (roster.length === 1 ? ' team' : ' teams');
+    const panel = document.getElementById('auctionTeamOverview');
+    if (!roster.length) {
+        panel.textContent = 'No teams registered for this tournament.';
+        return;
+    }
+    const rows = roster.map(team => {
+        const { teamSold, purse, maxBid, squadSize, toBuy } = getTeamBidCapacity(team);
+        const icons = team.iconPlayers?.length ? team.iconPlayers : [team.iconPlayer];
+        const members = new Set([...teamSold.map(s => s.playerName), ...getTeamOwners(team),
+            ...icons, ...getTeamRetainedPlayers(team)]);
+        const counts = columns.map(() => 0);
+        for (const name of members) {
+            const player = players.get(name);
+            if (!player) continue;
+            const { matchedRules } = PlayerCategories.classify(player, event);
+            columns.forEach((round, index) => {
+                if (matchedRules.includes(round.name)) counts[index]++;
+            });
+        }
+        return `<tr><th scope="row">${esc(team.teamName)}</th>
+            <td>${formatNum(purse)}</td><td>${formatNum(toBuy ? maxBid : 0)}</td>
+            <td>${squadSize}</td><td>${toBuy}</td>
+            ${counts.map(count => `<td>${count}</td>`).join('')}</tr>`;
+    });
+    const headers = ['Team', 'Purse', 'Max Bid', 'Total', 'To Buy', ...columns.map(r => r.name)];
+    panel.innerHTML = `<table class="squad-table" aria-label="Team status">
+        <thead><tr>${headers.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+        <tbody>${rows.join('')}</tbody></table>`;
+}
+
 function renderAuctionLog() {
+    renderTeamOverview();
     const container = document.getElementById('auctionLogContainer');
     const evLog = getActiveEventLog();
     const unsoldCount = evLog.filter(l => l.status === 'Unsold').length;
