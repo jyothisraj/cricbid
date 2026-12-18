@@ -4398,7 +4398,10 @@ function switchTab(tab) {
         el.classList.add('active');
         el.style.display = 'block';
     }
-    if (tab === 'auction' || tab === 'log') renderAuctionLog();
+    if (tab === 'auction' || tab === 'log') {
+        renderAuctionStatusBar();
+        renderAuctionLog();
+    }
     if (tab === 'players') {
         renderPlayersTable();
         renderPlayerEventSelectors();
@@ -6431,13 +6434,16 @@ function matchesAuctionRound(round, rounds, matchedRules) {
     return !rounds.some(r => r.roundId !== 'non-category' && matchedRules.includes(r.name));
 }
 
-function auctionSummary({ event, rounds }, players, log) {
+function auctionSummary({ event, rounds }, players, log, assigned) {
     const card = name => ({ name, remaining: 0, sold: 0, unsold: 0 });
     const overall = card('Overall');
     const cards = rounds.map(round => card(round.name));
     const results = new Map(log.map(entry => [entry.playerName || entry.player, entry.status]));
     for (const player of players) {
-        const status = results.get(getPlayerName(player));
+        const name = getPlayerName(player);
+        const preAssigned = assigned.has(name.trim().toLowerCase());
+        if (!preAssigned && !PlayerCategories.isAuctionActive(player)) continue;
+        const status = preAssigned ? 'Sold' : results.get(name);
         const key = status === 'Sold' ? 'sold' : status === 'Unsold' ? 'unsold' : 'remaining';
         overall[key]++;
         if (!rounds.length) continue;
@@ -6452,7 +6458,7 @@ function auctionSummary({ event, rounds }, players, log) {
 function renderAuctionStatusBar() {
     const state = auctionRound();
     renderRoundControls(state);
-    const cards = auctionSummary(state, auctionPool(), getActiveEventLog());
+    const cards = auctionSummary(state, getActiveEventPlayers(), getActiveEventLog(), preAssignedPlayerNames());
     document.getElementById('auctionStatusBar').innerHTML = cards.map(c => `
         <section class="auction-summary">
             <h3>${esc(c.name)}</h3>
@@ -6464,17 +6470,23 @@ function renderAuctionStatusBar() {
         </section>`).join('');
 }
 
+function preAssignedPlayerNames() {
+    const names = new Set();
+    for (const team of getActiveEventTeams()) {
+        const icons = Array.isArray(team.iconPlayers) && team.iconPlayers.length
+            ? team.iconPlayers : String(team.iconPlayer || '').split(',');
+        for (const name of [...getTeamOwners(team), ...icons, ...getTeamRetainedPlayers(team)]) {
+            const key = String(name || '').trim().toLowerCase();
+            if (key) names.add(key);
+        }
+    }
+    return names;
+}
+
 function auctionPool() {
-    const preAssigned = new Set();
-    const evTeams = getActiveEventTeams();
-    evTeams.forEach(t => {
-        getTeamOwners(t).forEach(o => preAssigned.add(o));
-        if (t.iconPlayer) preAssigned.add(t.iconPlayer);
-        if (t.iconPlayers && Array.isArray(t.iconPlayers)) t.iconPlayers.forEach(p => p && preAssigned.add(p));
-        if (t.retainedPlayers && Array.isArray(t.retainedPlayers)) t.retainedPlayers.forEach(p => p && preAssigned.add(p));
-        else if (t.retainedPlayer) t.retainedPlayer.split(',').forEach(p => p.trim() && preAssigned.add(p.trim()));
-    });
-    return getActiveEventPlayers().filter(p => PlayerCategories.isAuctionActive(p) && !preAssigned.has(getPlayerName(p)));
+    const assigned = preAssignedPlayerNames();
+    return getActiveEventPlayers().filter(p => PlayerCategories.isAuctionActive(p) &&
+        !assigned.has(getPlayerName(p).trim().toLowerCase()));
 }
 
 function auctionRound() {
