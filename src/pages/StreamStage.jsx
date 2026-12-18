@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import ImageWithFallback from '../components/ImageWithFallback';
+import useSponsors from '../components/useSponsors';
 import { standings } from './streamStandings';
 import './stream.css';
 
@@ -93,6 +94,27 @@ function TeamBoard({ tournament, teams, allPlayers, soldList, leader }) {
   </section>;
 }
 
+function SponsorCard({ eventCode }) {
+  const sponsors = useSponsors(eventCode);
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (sponsors.length < 2) return;
+    const timer = setInterval(() => setIndex(i => (i + 1) % sponsors.length), 5000);
+    return () => clearInterval(timer);
+  }, [sponsors.length]);
+  if (!sponsors.length) return null;
+  return (
+    <section className="cast-sponsor" aria-label="Tournament sponsors">
+      {sponsors.map(({ fileId, title }, i) => (
+        <div key={fileId} aria-hidden={i !== index}>
+          <ImageWithFallback src={`https://lh3.googleusercontent.com/d/${fileId}`}
+            driveId={fileId} alt={title || 'Tournament sponsor'} style={{ objectFit: 'contain' }} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export default function StreamStage(props) {
   const { currentEvent, tournament, liveData, mergedPlayer, seconds, soldList, unsoldList,
     teams, highestSoldPlayer: top, overallHighestBid, totalAuctionSpent } = props;
@@ -104,7 +126,9 @@ export default function StreamStage(props) {
   ];
   return <main className="cast">
     <div className="cast-metrics">{metrics.map(([title,value,detail]) =>
-      <section key={title}><header>{title}</header><b>{value}</b><p>{detail}</p></section>)}</div>
+      <section key={title}><header>{title}</header><b>{value}</b><p>{detail}</p></section>)}
+      <SponsorCard key={currentEvent} eventCode={currentEvent} />
+    </div>
     <Spotlight live={liveData || {}} player={mergedPlayer} event={tournament} seconds={seconds} />
     <TeamBoard {...props} leader={liveData?.currentBidder} />
   </main>;

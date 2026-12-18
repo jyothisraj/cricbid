@@ -4,6 +4,7 @@ import TeamLogin from './pages/TeamLogin';
 import PublicDashboard from './pages/PublicDashboard';
 import PlayerExplorer from './pages/PlayerExplorer';
 import PlayerStatsEditor from './pages/PlayerStatsEditor';
+import SponsorFooter from './components/SponsorFooter';
 import Admin from './pages/Admin';
 import { getDb } from './services/api';
 
@@ -100,6 +101,8 @@ export default function App() {
   const queryParams = new URLSearchParams(currentPath.includes('?') ? currentPath.split('?')[1] : window.location.search);
   const segments = cleanPath.split('/').filter(Boolean);
   const route = segments[0] || '';
+  const isSpectator = ['spectator', 'public-dashboard', 'dashboard'].includes(route);
+  const showSponsors = route === 'players' || isSpectator;
   const paramEventCode = segments[1] || queryParams.get('event') || queryParams.get('code') || 'ESL2026';
 
   if (route === 'stream' && segments[1]) {
@@ -109,7 +112,7 @@ export default function App() {
   let pageContent = null;
   if (route === 'team-login' || route === 'team-view' || route === 'team_view') {
     pageContent = <AuctionScreen key={paramEventCode} teamView eventCode={paramEventCode} onNavigate={navigate} />;
-  } else if (route === 'spectator' || route === 'public-dashboard' || route === 'dashboard') {
+  } else if (isSpectator) {
     pageContent = <AuctionScreen key={paramEventCode} eventCode={paramEventCode} onNavigate={navigate} />;
   } else if (route === 'player-profile' && segments[1]) {
     pageContent = <AuctionScreen profileView key={paramEventCode} eventCode={paramEventCode.toUpperCase()} />;
@@ -159,7 +162,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer style={{
+      {!showSponsors && <footer style={{
         padding: '24px',
         textAlign: 'center',
         borderTop: '1px solid var(--border-subtle)',
@@ -186,7 +189,8 @@ export default function App() {
         >
           ⚙️ Admin Console
         </button>
-      </footer>
+      </footer>}
+      {showSponsors && <SponsorFooter key={paramEventCode} eventCode={paramEventCode} />}
     </div>
   );
 }

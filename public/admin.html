@@ -1215,6 +1215,7 @@
     <button class="tab-btn active" data-tab="events" onclick="switchTab('events')">🏆 Event Manage</button>
     <button class="tab-btn" data-tab="teams" onclick="switchTab('teams')">👥 Teams</button>
     <button class="tab-btn" data-tab="players" onclick="switchTab('players')">🏃 Players</button>
+    <button class="tab-btn" data-tab="sponsors" onclick="switchTab('sponsors')">&#129309; Sponsors</button>
     <button class="tab-btn" data-tab="auction" onclick="switchTab('auction')">⚡ Live Auction Controller</button>
 </div>
 
@@ -1649,6 +1650,63 @@
         </div>
     </div>
 </div>
+
+<!-- TAB: Sponsors -->
+<div class="tab-content" id="tab-sponsors">
+    <div class="card" id="sponsorOverview">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                <h3 style="margin:0">Registered Sponsors</h3>
+                <span id="sponsorCount" style="font-size:.78rem;padding:3px 10px;border-radius:12px;background:var(--primary-subtle);color:var(--primary);font-weight:700"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:100%">
+                <label for="sponsorTournament" style="font-size:.8rem;color:var(--slate-600);font-weight:600">Tournament:</label>
+                <select id="sponsorTournament" onchange="initSponsorManager(this.value)" style="max-width:100%;padding:7px 12px;background:white;border:1px solid var(--border);border-radius:8px;color:var(--slate-800);font-size:.85rem;font-weight:600"></select>
+                <button id="addSponsor" type="button" class="btn btn-gold" disabled>+ Add Sponsor</button>
+            </div>
+        </div>
+        <div id="sponsorTable" hidden style="overflow-x:auto">
+            <table class="teams-table">
+                <thead><tr><th>Logo</th><th>Sponsor code</th><th>Sponsorship title</th><th>Sponsor description</th><th style="text-align:right">Actions</th></tr></thead>
+                <tbody id="sponsorList"></tbody>
+            </table>
+        </div>
+    </div>
+    <form hidden>
+        <button class="btn btn-outline btn-sm" type="button" id="backToSponsors" style="margin-bottom:16px">&larr; Back to Registered Sponsors</button>
+        <div class="card">
+            <h3><span id="sponsorFormTitle">Add Sponsor</span> &middot; <span id="sponsorEventName"></span></h3>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="sponsorCode">Sponsor code</label>
+                    <input id="sponsorCode" name="code" required maxlength="64" pattern="[A-Za-z0-9_\-]+" title="Letters, digits, underscores and hyphens">
+                </div>
+                <div class="form-group">
+                    <label for="sponsorTitle">Sponsorship title (optional)</label>
+                    <input id="sponsorTitle" name="title" maxlength="120" placeholder="Title Sponsor">
+                </div>
+                <div class="form-group full">
+                    <label for="sponsorDescription">Sponsor description (optional)</label>
+                    <textarea id="sponsorDescription" name="description" rows="3" style="resize:vertical;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font:inherit;color:var(--slate-800)"></textarea>
+                </div>
+                <div class="form-group" style="min-width:0">
+                    <label for="sponsorLogo">Sponsor logo (JPG or PNG, up to 5 MB)</label>
+                    <input id="sponsorLogo" name="logo" type="file" accept="image/jpeg,image/png">
+                </div>
+                <div class="form-group" style="min-width:0">
+                    <label for="sponsorLogoUrl">Or paste a logo URL</label>
+                    <input id="sponsorLogoUrl" name="logoUrl" type="url" placeholder="https://example.com/logo.png">
+                </div>
+                <div class="form-group full">
+                    <div id="sponsorPreview" aria-live="polite" style="text-align:center;background:#f8fafc;color:var(--slate-600);padding:16px;border:1px dashed var(--border);border-radius:12px;font-size:.9rem"></div>
+                </div>
+            </div>
+            <button class="btn btn-gold" type="submit">Save Sponsor</button>
+        </div>
+    </form>
+    <p role="status" style="color:var(--slate-500);font-size:.9rem;padding:16px 0;text-align:center"></p>
+</div>
+<script src="/sponsor-manage.js"></script>
 
 <!-- TAB: Players (Edit / Add Players & Upload Photo) -->
 <div class="tab-content" id="tab-players">
@@ -2697,6 +2755,7 @@ async function loadEvents() {
     applyActiveEventSettings();
     renderActiveEventSelector();
     renderEvents();
+    if (document.getElementById('tab-sponsors').classList.contains('active')) initSponsorManager();
     renderEventSettingsSection();
     fbBroadcastEvents();
 }
@@ -2849,6 +2908,7 @@ function renderEvents() {
                         ${!isActive ? `<button class="btn btn-gold btn-sm" onclick="changeActiveEvent('${esc(ev.eventCode)}'); switchTab('auction');">Manage Auction</button>` : `<button class="btn btn-green btn-sm" onclick="switchTab('auction')">&#9654; Go to Auction</button>`}
                         ${bUrl ? `<button class="btn btn-sm" style="background:#F1F5F9;color:var(--slate-800);font-weight:600;" onclick="openImageViewer('${esc(bUrl)}', '${esc(ev.eventName || ev.eventCode)} — Tournament Banner', '${esc(driveView)}')">👁️ Banner</button>` : ''}
                         <button class="btn btn-sm" style="background:var(--slate-200);color:var(--slate-800);font-weight:600;" onclick="showEditEventView('${esc(ev.eventCode)}')">Edit</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-event="${encodeURIComponent(ev.eventCode)}" onclick="switchTab('sponsors',decodeURIComponent(this.dataset.event))">Manage Sponsors</button>
                         <a href="public-dashboard.html?event=${encodeURIComponent(ev.eventCode)}" target="_blank" class="btn btn-sm" style="background:rgba(37,99,235,0.08);color:var(--primary);text-decoration:none;display:inline-flex;align-items:center;font-weight:600;">Public Screen</a>
                         ${ev.auctionMode === 'offline' ? '' : `<a href="team-view.html?event=${encodeURIComponent(ev.eventCode)}" target="_blank" class="btn btn-sm" style="background:rgba(37,99,235,0.08);color:var(--primary);text-decoration:none;display:inline-flex;align-items:center;font-weight:600;">Team Portal</a>`}
                         <button class="btn btn-danger btn-sm" onclick="deleteEvent('${esc(ev.eventCode)}')">Delete</button>
@@ -4404,7 +4464,7 @@ async function uploadImageFile(opts) {
 }
 
 // ===================== TABS =====================
-function switchTab(tab) {
+function switchTab(tab, eventCode) {
     const targetTab = tab === 'log' ? 'auction' : tab;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-content').forEach(t => { t.classList.remove('active'); t.style.display = 'none'; });
@@ -4419,6 +4479,7 @@ function switchTab(tab) {
         renderAuctionStatusBar();
         renderAuctionLog();
     }
+    if (tab === 'sponsors') initSponsorManager(eventCode);
     if (tab === 'players') {
         renderPlayersTable();
         renderPlayerEventSelectors();

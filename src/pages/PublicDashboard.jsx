@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { standings } from './streamStandings';
 import { 
   listenLiveAuction, 
   listenTimer, 
@@ -110,6 +111,10 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
     : null;
   const overallHighestBid = highestSoldPlayer ? parseFloat(highestSoldPlayer.price || highestSoldPlayer.soldPrice || 0) : 0;
   const totalAuctionSpent = soldList.reduce((sum, s) => sum + (parseFloat(s.price || s.soldPrice) || 0), 0);
+
+  const leaderboard = useMemo(() => stream ? null :
+    standings(tournament || {}, teams, allPlayers, auctionLog.sold || []),
+    [stream, tournament, teams, allPlayers, auctionLog.sold]);
 
   const [selectedTeamFilter, setSelectedTeamFilter] = useState('ALL');
   if (stream) return <StreamStage {...{
@@ -225,7 +230,7 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
       </div>
 
       {/* Main Broadcast Stage: Spotlight Player & Leaderboard */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 1.6fr) minmax(300px, 1fr)', gap: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: leaderboard.columns.length ? 'repeat(auto-fit, minmax(min(100%, 520px), 1fr))' : 'minmax(340px, 1.6fr) minmax(300px, 1fr)', gap: '24px' }}>
         {/* Spotlight Player Card */}
         <div className="glass-panel" style={{ padding: '32px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
@@ -290,31 +295,21 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
             🏆 Franchise Leaderboard
           </h3>
 
-          <div>
+          <div style={{ overflowX: 'auto' }}>
             <table className="custom-table">
               <thead>
                 <tr>
                   <th>Team</th>
                   <th>Purse</th>
                   <th>Squad</th>
+                  {leaderboard.columns.map(round => (
+                    <th key={round.id} scope="col" style={{ textAlign: 'center' }}>{round.name}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {teams.map(t => {
-                  const teamBoughtCount = (auctionLog.sold || []).filter(s => 
-                    (s.team || '').toLowerCase() === (t.teamName || '').toLowerCase()
-                  ).length;
-                  const ownerCount = Array.isArray(t.owners) && t.owners.length > 0
-                    ? t.owners.filter(Boolean).length
-                    : (t.ownerName ? t.ownerName.split(',').map(s => s.trim()).filter(Boolean).length : 0);
-                  const iconCount = Array.isArray(t.iconPlayers) && t.iconPlayers.length > 0
-                    ? t.iconPlayers.filter(Boolean).length
-                    : (t.iconPlayer ? t.iconPlayer.split(',').map(s => s.trim()).filter(Boolean).length : 0);
-                  const retCount = Array.isArray(t.retainedPlayers) && t.retainedPlayers.length > 0
-                    ? t.retainedPlayers.filter(Boolean).length
-                    : (t.retainedPlayer ? t.retainedPlayer.split(',').map(s => s.trim()).filter(Boolean).length : 0);
-                  const totalSquad = ownerCount + iconCount + retCount + teamBoughtCount;
-                  const maxSquad = parseInt(t.maxPlayers) || 13;
+                {leaderboard.rows.map(({ team: t, counts, size: totalSquad }) => {
+                  const maxSquad = parseInt(t.maxPlayers) || tournament?.maxPlayers || 11;
 
                   return (
                     <tr key={t.teamName} style={{ cursor: 'pointer' }} onClick={() => setSelectedTeamFilter(t.teamName)}>
@@ -333,6 +328,11 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
                       </td>
                       <td style={{ color: '#F59E0B', fontWeight: 700 }}>{formatNum(t.purseRemaining)}</td>
                       <td style={{ color: '#10B981', fontWeight: 600 }}>{totalSquad} / {maxSquad}</td>
+                      {leaderboard.columns.map(round => (
+                        <td key={round.id} style={{ textAlign: 'center', fontWeight: 700 }}>
+                          {counts.get(round.id) || 0}
+                        </td>
+                      ))}
                     </tr>
                   );
                 })}

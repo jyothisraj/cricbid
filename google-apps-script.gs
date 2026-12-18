@@ -131,6 +131,11 @@ function doGet(e) {
 
   try {
     switch (action) {
+      case 'publicSponsors': {
+        const listing = sponsorFiles_({ action: 'listSponsors', eventCode }, getSettings().settings);
+        result = { sponsors: listing.sponsors.map(({ fileId, title, description }) => ({ fileId, title, description })) };
+        break;
+      }
       case 'getEvents':
         result = getEvents();
         break;
@@ -258,6 +263,13 @@ function doPost(e) {
         break;
       case 'resetAuction':
         result = resetAuction(data.eventCode);
+        break;
+      case 'listSponsors':
+      case 'getSponsorLogo':
+      case 'addSponsor':
+      case 'editSponsor':
+      case 'deleteSponsor':
+        result = manageSponsors(data);
         break;
       case 'uploadFile':
         result = uploadFile(data);
@@ -1512,6 +1524,110 @@ function uploadFile(data) {
     url: publicUrl,
     viewUrl: driveViewUrl
   };
+}
+
+function manageSponsors(data) {
+  const settings = getSettings().settings;
+  const secret = PropertiesService.getScriptProperties().getProperty('SPONSOR_ADMIN_CODE') || settings.access_code;
+  if (!secret || data.adminCode !== secret) return { error: 'Invalid sponsor admin code.', authRequired: true };
+  return sponsorFiles_(data, settings);
+}
+
+function sponsorFiles_(data, settings) {
+  const eventCode = String(data.eventCode || '').trim().toUpperCase();
+  const event = getEvents().events.find(item => item.eventCode === eventCode);
+  if (!event || !eventCode) throw new Error('Event not found.');
+
+  const adding = data.action === 'addSponsor';
+  const editing = data.action === 'editSponsor';
+  const deleting = data.action === 'deleteSponsor';
+  const writing = adding || editing || deleting;
+  const code = String(data.code || '').trim();
+  const title = String(data.title || '').trim().replace(/[\r\n]+/g, ' ');
+  const description = String(data.description || '').trim();
+  const metadata = ('CricBid Sponsor: ' + title + '\n' + description).trimEnd();
+  let blob;
+  if (adding || editing) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(code) || title.length > 120)
+      throw new Error('Enter a valid sponsor code and limit the optional title to 120 characters.');
+  }
+  if (adding || (editing && data.base64)) {
+    if (!data.base64 || data.base64.length > 6990508) throw new Error('Choose a logo up to 5 MB.');
+    const bytes = Utilities.base64Decode(data.base64);
+    const startsWith = signature => signature.every((b, i) => (bytes[i] & 255) === b);
+    const png = startsWith([137,80,78,71,13,10,26,10]);
+    if (bytes.length > 5242880 || (!png && !startsWith([255,216,255])))
+      throw new Error('Choose a JPG or PNG up to 5 MB.');
+    blob = Utilities.newBlob(bytes, png ? 'image/png' : 'image/jpeg', code + (png ? '.png' : '.jpg'));
+  }
+
+  function subfolder(parent, name) {
+    if (!parent) return null;
+    if (adding) return getOrCreateSubFolder(parent, name);
+    const matches = parent.getFoldersByName(name);
+    return matches.hasNext() ? matches.next() : null;
+  }
+
+  const lock = LockService.getScriptLock();
+  if (writing) lock.waitLock(30000);
+  try {
+    const root = DriveApp.getFolderById(settings.drive_base_folder_id || DRIVE_BASE_FOLDER_ID);
+    const folder = subfolder(subfolder(root, eventCode), 'sponsors');
+    const files = folder && folder.getFiles();
+    const sponsors = [];
+    let target;
+    let duplicate = false;
+    while (files && files.hasNext()) {
+      const file = files.next();
+      const match = /^([A-Za-z0-9_-]+)\.(jpg|png)$/i.exec(file.getName());
+      if (!match) continue;
+      const fileId = file.getId();
+      const isTarget = fileId === data.fileId && match[1] === (editing ? data.originalCode : code);
+      if ((adding || (editing && !isTarget)) && match[1].toLowerCase() === code.toLowerCase())
+        duplicate = true;
+      const [header, ...lines] = (file.getDescription() || '').split(/\r?\n/);
+      if (header !== 'CricBid Sponsor:' && !header.startsWith('CricBid Sponsor: ')) continue;
+      if (data.action === 'getSponsorLogo' && fileId === data.fileId && match[1] === code) {
+        const image = file.getThumbnail() || file.getBlob();
+        const mime = image.getContentType();
+        if (!['image/jpeg', 'image/png'].includes(mime)) throw new Error('Unsupported logo format.');
+        return { imageUrl: 'data:' + mime + ';base64,' + Utilities.base64Encode(image.getBytes()) };
+      }
+      if ((editing || deleting) && isTarget) target = file;
+      else sponsors.push({ code: match[1], title: header.slice('CricBid Sponsor: '.length), description: lines.join('\n'), fileId });
+    }
+    if (data.action === 'getSponsorLogo') throw new Error('Sponsor logo not found.');
+    if ((editing || deleting) && !target) throw new Error('Sponsor not found. Refresh the page and try again.');
+    if (duplicate) throw new Error('This sponsor code already exists for this event.');
+    if (deleting) target.setTrashed(true);
+    if (editing && !blob) {
+      const oldName = target.getName();
+      const rename = code !== data.originalCode;
+      if (rename) target.setName(code + oldName.slice(oldName.lastIndexOf('.')));
+      try {
+        target.setDescription(metadata);
+      } catch (err) {
+        if (rename) target.setName(oldName);
+        throw err;
+      }
+      sponsors.push({ code, title, description, fileId: data.fileId });
+    }
+    if (blob) {
+      const file = folder.createFile(blob);
+      try {
+        file.setDescription(metadata);
+        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        sponsors.push({ code, title, description, fileId: file.getId() });
+        if (editing) target.setTrashed(true);
+      } catch (err) {
+        file.setTrashed(true);
+        throw err;
+      }
+    }
+    return { eventName: event.eventName, sponsors: sponsors.sort((a,b) => a.code.localeCompare(b.code)) };
+  } finally {
+    if (writing) lock.releaseLock();
+  }
 }
 
 function getOrCreateSubFolder(parentFolder, folderName) {

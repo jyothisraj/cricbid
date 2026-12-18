@@ -13,7 +13,13 @@ html:has(.cast), body:has(.cast) { overflow:hidden; margin:0; }
 .cast p { color:var(--muted); }
 .cast header { display:flex; align-items:center; gap:.65em; font-weight:700; text-transform:uppercase;
   font-size:.94em; letter-spacing:.085em; color:var(--muted); }
-.cast-metrics { grid-column:1/-1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.6vmin; }
+.cast-metrics { grid-column:1/-1; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:1.6vmin; }
+.cast-metrics .cast-sponsor { position:relative; }
+.cast-sponsor > div { position:absolute; inset:.8em; transition:opacity .5s ease; }
+.cast-sponsor > div[aria-hidden="true"] { opacity:0; }
+@media (prefers-reduced-motion:reduce) {
+  .cast-sponsor > div { transition:none; }
+}
 .cast-metrics section { display:flex; flex-direction:column; justify-content:center; gap:.55em; padding:1em 1.4em; }
 .cast-metrics b { font-size:2.35em; line-height:1; font-weight:800; color:var(--accent); }
 .cast-metrics p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1.07em; }
