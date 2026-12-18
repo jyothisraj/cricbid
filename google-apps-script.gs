@@ -226,7 +226,7 @@ function doPost(e) {
         result = updatePlayer(data);
         break;
       case 'deletePlayer':
-        result = deletePlayer(data.playerName || data.name, data.eventCode);
+        result = deletePlayer(data.playerName || data.name, data.eventCode, data.bookingId);
         break;
 
       // Settings operations
@@ -1209,34 +1209,38 @@ function updatePlayer(data) {
   return { success: true, message: 'Player updated successfully', player: data };
 }
 
-function deletePlayer(playerName, eventCode) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName('Attendee List') || ss.getSheetByName('AttendeeList') || ss.getSheetByName('Players') || ss.getSheets()[0];
-  const allRows = sheet.getDataRange().getValues();
-  if (allRows.length <= 1) return { error: 'No player data found' };
+function deletePlayer(playerName, eventCode, bookingId) {
+  const name = String(playerName || '').trim().toLowerCase();
+  const event = String(eventCode || '').trim().toUpperCase();
+  const id = String(bookingId ?? '').trim();
+  if (!name || !event) return { error: 'Player name and tournament are required.' };
 
-  const headers = allRows[0].map(h => String(h || '').trim());
-  const colMap = {};
-  headers.forEach((h, idx) => {
-    colMap[h.toLowerCase().replace(/[\s_-]/g, '')] = idx;
-  });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName('Attendee List') || ss.getSheetByName('AttendeeList') || ss.getSheetByName('Players') || ss.getSheets()[0];
+    const [headers, ...rows] = sheet.getDataRange().getValues();
+    const keys = headers.map(careerKey);
+    const nameCol = keys.findIndex(k => ['name','playername','fullname','player'].includes(k));
+    const eventCol = keys.findIndex(k => k === 'eventcode' || k === 'event');
+    const idCol = keys.includes('bookingid') ? keys.indexOf('bookingid') : keys.indexOf('id');
+    if (nameCol < 0 || (id && idCol < 0)) return { error: 'Missing player name or booking ID column.' };
 
-  const nameCol = colMap['name'] !== undefined ? colMap['name'] : (colMap['playername'] !== undefined ? colMap['playername'] : 1);
-  const evCol = colMap['eventcode'] !== undefined ? colMap['eventcode'] : (colMap['event'] !== undefined ? colMap['event'] : -1);
-
-  const targetName = (playerName || '').trim().toLowerCase();
-  const targetEv = (eventCode || 'ESL2026').trim().toUpperCase();
-
-  for (let i = 1; i < allRows.length; i++) {
-    const rowName = String(allRows[i][nameCol] || '').trim().toLowerCase();
-    const rowEv = evCol !== -1 ? (String(allRows[i][evCol] || '').trim().toUpperCase() || 'ESL2026') : 'ESL2026';
-    if (rowName === targetName && (targetEv === 'ALL' || rowEv === targetEv || rowEv === 'ALL')) {
-      sheet.deleteRow(i + 1);
-      return { success: true, message: 'Player deleted successfully' };
-    }
+    const matches = [];
+    rows.forEach((row, index) => {
+      const rowEvent = String(row[eventCol] || '').trim().toUpperCase() || 'ESL2026';
+      if (rowEvent !== event || String(row[nameCol] || '').trim().toLowerCase() !== name) return;
+      if (id && String(row[idCol] ?? '').trim() !== id) return;
+      matches.push(index + 2);
+    });
+    if (matches.length !== 1) return { error: 'No unique registration matched in Google Sheets. Refresh the player list.' };
+    sheet.deleteRow(matches[0]);
+    SpreadsheetApp.flush();
+    return { success: true, message: 'Player deleted from Google Sheets' };
+  } finally {
+    lock.releaseLock();
   }
-
-  return { error: 'Player "' + playerName + '" not found' };
 }
 
 // ===================== AUTH =====================

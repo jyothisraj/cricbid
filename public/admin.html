@@ -1607,7 +1607,7 @@
             <!-- Players Filters & Search Bar -->
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;padding:12px 14px;background:#F8FAFC;border:1px solid var(--border);border-radius:10px;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:260px;">
-                    <input type="text" id="playersSearchInput" placeholder="🔍 Search player name, club, role, mobile..." oninput="renderPlayersTable()" style="width:100%;padding:8px 14px;border:1px solid var(--border);border-radius:8px;font-size:0.85rem;background:#FFFFFF;" />
+                    <input type="text" id="playersSearchInput" placeholder="🔍 Search name, club, role, mobile, booking ID, category or icon..." oninput="renderPlayersTable()" style="width:100%;padding:8px 14px;border:1px solid var(--border);border-radius:8px;font-size:0.85rem;background:#FFFFFF;" />
                 </div>
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                     <select id="playersRoleFilter" onchange="renderPlayersTable()" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:0.82rem;background:#FFFFFF;color:var(--slate-700);font-weight:600;">
@@ -3544,7 +3544,7 @@ async function loadAll() {
             apiGet('getEvents'),
             apiGet('getTeams', { eventCode: activeEventCode }),
             apiGet('getSettings', { eventCode: activeEventCode }),
-            apiGet('getPlayers'),
+            apiGet('getPlayers', { _: Date.now() }),
             apiGet('getAuctionLog', { eventCode: activeEventCode })
         ]);
 
@@ -3625,13 +3625,14 @@ async function loadAll() {
 
         try { localStorage.setItem('cricket_teams', JSON.stringify(allTeams)); } catch(e) {}
 
-        if (pData.players && Array.isArray(pData.players) && pData.players.length > 0) {
+        const rosterLoaded = Array.isArray(pData.players);
+        if (rosterLoaded) {
             allPlayers = pData.players;
             playerHeaders = pData.headers || playerHeaders || [];
         }
 
         // Firebase fallback if still empty
-        if ((!allPlayers || allPlayers.length === 0) && db) {
+        if (!rosterLoaded && (!allPlayers || allPlayers.length === 0) && db) {
             try {
                 const snap = await db.ref(`auctions/${activeEventCode}/players`).once('value');
                 const fbP = snap.val();
@@ -3642,7 +3643,7 @@ async function loadAll() {
         }
 
         // Direct Google Sheet fallback if backend players empty
-        if ((!allPlayers || allPlayers.length === 0) && SHEET_ID) {
+        if (!rosterLoaded && (!allPlayers || allPlayers.length === 0) && SHEET_ID) {
             try {
                 let url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=Attendee%20List`;
                 let res = await fetch(url);
@@ -5462,35 +5463,50 @@ function renderPlayersTable() {
         list = allPlayers.filter(p => getPlayerEventCode(p) === filterEv);
     }
 
-    // Role filtering
-    if (roleFilter !== 'ALL') {
-        list = list.filter(p => {
-            const bat = (p['Batting Profile'] || p.battingProfile || '').toLowerCase();
-            const bowl = (p['Bowling Profile'] || p.bowlingProfile || '').toLowerCase();
-            const wk = (p['Are you a wicket keeper?'] || p.wicketKeeper || '').toLowerCase() === 'yes';
-            const hasBowl = bowl && bowl !== 'none' && bowl !== 'na' && !bowl.includes('does not bowl');
-            const hasBat = bat && bat !== 'none';
+    const eventFor = p => allEvents.find(e => e.eventCode ===
+        (filterEv === 'ACTIVE' ? activeEventCode : filterEv === 'ALL' ? getPlayerEventCode(p) : filterEv));
+    const normalize = value => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const query = normalize(searchQuery);
+    list = list.filter(p => {
+        if (!p || Object.entries(p).some(([key, value]) => {
+            const field = key.toLowerCase().replace(/[\s_-]/g, '');
+            return (['deleted','isdeleted'].includes(field) && /^(yes|true|1|deleted)$/.test(normalize(value))) ||
+                (['status','playerstatus','auctionplayer'].includes(field) && normalize(value) === 'deleted');
+        })) return false;
+        if (!query && roleFilter === 'ALL') return true;
+        const event = eventFor(p);
+        const field = key => PlayerCategories.fieldValue(p, key, event);
+        const bat = field('Batting Profile');
+        const bowl = field('Bowling Profile');
+        const wk = /^(yes|true|1|y)$/i.test(field('Wicket Keeper'));
+        const bats = bat && !/^(none|no|n\/?a|-)$/i.test(bat);
+        const bowls = PlayerCategories.hasBowlingProfile(bowl);
+        const role = field('Cricketing Profile') ||
+            (bats ? (bowls ? 'All Rounder' : 'Batter') : (bowls ? 'Bowler' : ''));
+        const key = normalize(role).replace(/[\s-]/g, '');
+        const batter = ['batter','batsman','batsmen'].includes(key);
+        if (roleFilter === 'BATSMAN' && !batter) return false;
+        if (roleFilter === 'ALLROUNDER' && key !== 'allrounder') return false;
+        if (roleFilter === 'BOWLER' && key !== 'bowler') return false;
+        if (roleFilter === 'WK' && !wk) return false;
+        if (!query) return true;
 
-            if (roleFilter === 'WK') return wk;
-            if (roleFilter === 'ALLROUNDER') return hasBat && hasBowl;
-            if (roleFilter === 'BATSMAN') return hasBat && !hasBowl;
-            if (roleFilter === 'BOWLER') return hasBowl;
-            return true;
-        });
-    }
-
-    // Search query filtering
-    if (searchQuery) {
-        list = list.filter(p => {
-            const name = getPlayerName(p).toLowerCase();
-            const club = (p.Club || p.club || '').toLowerCase();
-            const mobile = (p['Mobile Number'] || p.mobile || '').toLowerCase();
-            const booking = (p['Booking ID'] || p.bookingId || '').toLowerCase();
-            const bat = (p['Batting Profile'] || p.battingProfile || '').toLowerCase();
-            const bowl = (p['Bowling Profile'] || p.bowlingProfile || '').toLowerCase();
-            return name.includes(searchQuery) || club.includes(searchQuery) || mobile.includes(searchQuery) || booking.includes(searchQuery) || bat.includes(searchQuery) || bowl.includes(searchQuery);
-        });
-    }
+        const name = getPlayerName(p);
+        const info = PlayerCategories.classify(p, event);
+        const terms = [name, info.club, ...info.labels, field('Mobile Number'), p.mobile, field('Booking ID'),
+            bat, bowl, p['Batting Profile'], p['Bowling Profile'], role, field('Auction Player')];
+        if (batter) terms.push('Batter','Batsman','Batsmen');
+        if (Number(field('Age')) >= 40) terms.push('40+');
+        if (wk) terms.push('Wicket Keeper','WK');
+        for (const team of allTeams) {
+            if ((team.eventCode || 'ESL2026').toUpperCase() !== (event?.eventCode || getPlayerEventCode(p))) continue;
+            const matches = n => n && normalize(n) === normalize(name);
+            if ([team.iconPlayer].concat(team.iconPlayers || []).some(matches)) terms.push('Icon');
+            if ([team.retainedPlayer].concat(team.retainedPlayers || []).some(matches)) terms.push('Retained');
+            if (getTeamOwners(team).some(matches)) terms.push('Owner');
+        }
+        return terms.some(term => normalize(term).includes(query));
+    });
 
     // Status filtering
     if (statusFilter !== 'ALL') {
@@ -5542,7 +5558,7 @@ function renderPlayersTable() {
         const photoUrl = getPlayerPhoto(p);
         const driveFileId = p.driveFileId || getDriveFileId(photoUrl) || getDriveFileId(p.Photo || p.photoUrl);
         const driveViewUrl = p.driveViewUrl || (driveFileId ? `https://drive.google.com/file/d/${driveFileId}/view` : '');
-        const event = allEvents.find(e => e.eventCode === (filterEv === 'ACTIVE' ? activeEventCode : filterEv === 'ALL' ? evCode : filterEv));
+        const event = eventFor(p);
         const classification = PlayerCategories.classify(p, event);
         const club = classification.affiliation || classification.club || '-';
         const mobile = p['Mobile Number'] || p.mobile || '-';
@@ -5613,13 +5629,16 @@ function renderPlayersTable() {
             <td style="text-align:right;white-space:nowrap;">
                 ${photoUrl ? `<button class="btn btn-sm" style="background:#F1F5F9;color:var(--slate-800);font-weight:600;margin-right:4px;" onclick="openImageViewer('${esc(photoUrl)}', '${esc(name)} — Player Photo', '${esc(driveViewUrl)}')">👁️</button>` : ''}
                 <button class="btn btn-sm" style="background:var(--slate-200);color:var(--slate-800);font-weight:600;margin-right:4px;" onclick="showEditPlayerView('${esc(name).replace(/'/g, "\\'")}', '${esc(evCode)}')">✏️ Edit</button>
-                <button class="btn btn-danger btn-sm" onclick="deletePlayer('${esc(name).replace(/'/g, "\\'")}', '${esc(evCode)}')">🗑️</button>
+                <button class="btn btn-danger btn-sm" data-delete-player>Delete</button>
             </td>
         </tr>`;
     });
 
     html += `</tbody></table></div>`;
     container.innerHTML = html;
+    container.querySelectorAll('[data-delete-player]').forEach((button, index) => {
+        button.onclick = () => deletePlayer(list[index]);
+    });
 }
 
 async function addPlayer() {
@@ -5868,29 +5887,39 @@ async function saveEditPlayer() {
     populatePlayerDropdowns();
 }
 
-async function deletePlayer(name, evCode) {
-    const targetEvent = evCode || activeEventCode || 'ESL2026';
-    if (!confirm(`Are you sure you want to delete player "${name}" from tournament ${targetEvent}?`)) return;
+async function deletePlayer(player) {
+    if (!allPlayers.includes(player)) return toast('Refresh the player list before deleting.', 'error');
+    const name = getPlayerName(player).trim();
+    const targetEvent = getPlayerEventCode(player);
+    const bookingId = PlayerCategories.fieldValue(player, 'Booking ID') || PlayerCategories.fieldValue(player, 'ID');
+    const registration = bookingId ? ' (' + bookingId + ')' : '';
+    if (!confirm('Delete "' + name + '"' + registration + ' from ' + targetEvent + ' and Google Sheets?')) return;
 
-    allPlayers = allPlayers.filter(p => !(getPlayerName(p).toLowerCase() === name.toLowerCase() && getPlayerEventCode(p) === targetEvent));
+    const result = await apiPost({ action: 'deletePlayer', playerName: name, eventCode: targetEvent, bookingId });
+    if (!result?.success) return toast(result?.error || 'Google Sheets deletion could not be confirmed.', 'error');
+    allPlayers = allPlayers.filter(p => p !== player);
+    let syncFailed = false;
     try { localStorage.setItem('cricket_players_' + targetEvent, JSON.stringify(allPlayers)); } catch(e){}
 
     if (db) {
         try {
-            await db.ref(`players/${targetEvent}/${sanitizeKey(name)}`).remove();
             const evPlayers = allPlayers.filter(p => getPlayerEventCode(p) === targetEvent);
+            const sameKey = evPlayers.find(p => sanitizeKey(getPlayerName(p)) === sanitizeKey(name));
+            const ref = db.ref(`players/${targetEvent}/${sanitizeKey(name)}`);
+            if (sameKey) await ref.set(sameKey);
+            else await ref.remove();
             await db.ref(`auctions/${targetEvent}/players`).set(evPlayers);
             if (targetEvent === 'ESL2026') {
                 await db.ref('eslAuction/players').set(evPlayers);
             }
         } catch(e) {
+            syncFailed = true;
             console.error('Firebase player delete error:', e);
         }
     }
 
-    apiPost({ action: 'deletePlayer', playerName: name, eventCode: targetEvent }).catch(() => {});
-
-    toast(`Player "${name}" removed`, 'success');
+    if (syncFailed) toast('Player deleted, but the live auction roster failed to sync.', 'error');
+    else toast(`Player "${name}" removed`, 'success');
     renderPlayersTable();
     populatePlayerDropdowns();
 }
@@ -6849,6 +6878,8 @@ function renderAuctionLog() {
 
 // ===================== PLAYER HELPERS =====================
 function getPlayerName(player) {
+    const nameKey = Object.keys(player).find(h => /^(name|playername|fullname|player)$/i.test(h.replace(/[\s_-]/g, '')) && player[h]);
+    if (nameKey) return String(player[nameKey]).trim();
     for (const h of playerHeaders) {
         if (isNameField(h) && player[h]) return player[h];
     }

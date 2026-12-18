@@ -45,9 +45,13 @@ function playerAge(dob, event) {
 function playerHand(value) {
     return String(value || '').replace(/\bRH\b/gi,'Right Hand').replace(/\bLH\b/gi,'Left Hand');
 }
+function hasBowlingProfile(bowling) {
+    return !/^(?:\s*|n\/?a|none|no|not applicable|does not bowl|none\s*\/\s*does not bowl|-)$/i.test(String(bowling || '').trim());
+}
+
 function cricketRole(position, batting, bowling) {
     const order = String(position || batting || '').trim();
-    const bowls = !/^(?:\s*|n\/?a|none|no|not applicable|does not bowl|none\s*\/\s*does not bowl|-)$/i.test(String(bowling || '').trim());
+    const bowls = hasBowlingProfile(bowling);
     if (/\b(?:top|middle)[\s-]*order\b/i.test(order)) return bowls ? 'All Rounder' : 'Batter';
     if (bowls && /\blower[\s-]*order\b/i.test(order)) return 'Bowler';
     return '';
@@ -118,5 +122,5 @@ function cricketRole(position, batting, bowling) {
         const status = textKey(rawValue(player, 'Auction Player'));
         return !status || status === 'active';
     }
-    return { isAuctionActive, compareNames, fieldValue, classify, badges, playerDay, playerAge, cricketRole };
+    return { isAuctionActive, compareNames, fieldValue, classify, badges, playerDay, playerAge, cricketRole, hasBowlingProfile };
 })();
