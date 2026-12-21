@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/raffle/:eventCode", "destination": "/index.html" },
     { "source": "/stream/:eventCode", "destination": "/index.html" },
     { "source": "/player-profile/:eventCode", "destination": "/index.html" },
     { "source": "/player/:eventCode", "destination": "/index.html" }

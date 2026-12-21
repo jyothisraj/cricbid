@@ -289,7 +289,7 @@
             font-weight: 700;
             color: var(--slate-600);
         }
-        .form-group input, .form-group select {
+        .form-group input, .form-group select, #fixtureForm input, #fixtureForm select, #fixtureEvent {
             padding: 10px 14px;
             background: #FFFFFF;
             border: 1.5px solid var(--slate-200);
@@ -300,7 +300,7 @@
             font-weight: 500;
             transition: all 0.2s;
         }
-        .form-group input:focus, .form-group select:focus {
+        .form-group input:focus, .form-group select:focus, #fixtureForm input:focus, #fixtureForm select:focus, #fixtureEvent:focus {
             outline: none;
             border-color: var(--primary);
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
@@ -1215,6 +1215,7 @@
     <button class="tab-btn active" data-tab="events" onclick="switchTab('events')">🏆 Event Manage</button>
     <button class="tab-btn" data-tab="teams" onclick="switchTab('teams')">👥 Teams</button>
     <button class="tab-btn" data-tab="players" onclick="switchTab('players')">🏃 Players</button>
+    <button class="tab-btn" data-tab="fixtures" onclick="switchTab('fixtures')">&#127915; Fixtures</button>
     <button class="tab-btn" data-tab="sponsors" onclick="switchTab('sponsors')">&#129309; Sponsors</button>
     <button class="tab-btn" data-tab="auction" onclick="switchTab('auction')">⚡ Live Auction Controller</button>
 </div>
@@ -1650,6 +1651,63 @@
         </div>
     </div>
 </div>
+
+<div class="tab-content" id="tab-fixtures">
+    <div class="card">
+        <div class="fixture-tools">
+            <h3>Fixture Raffle</h3>
+            <div class="fixture-picker">
+                <label for="fixtureEvent">Tournament:</label>
+                <select id="fixtureEvent"></select>
+            </div>
+            <button class="btn btn-outline" id="fixtureReload">Reload</button>
+            <a class="btn btn-gold" id="fixturePublic" target="_blank" rel="noopener">Public Screen &#8599;</a>
+        </div>
+        <p role="status"></p>
+    </div>
+    <div id="fixtureContent" hidden>
+        <div class="card">
+            <div class="fixture-tools">
+                <h3>Raffle Rounds <span class="fixture-count" id="fixtureProgress"></span></h3>
+                <button class="btn btn-outline btn-sm" id="fixtureReset">Reset Draw</button>
+            </div>
+            <div class="fixture-tools fixture-draw">
+                <div class="form-group">
+                    <label for="fixtureNext">Next placeholder</label>
+                    <select id="fixtureNext"></select>
+                </div>
+                <button class="btn btn-gold" id="fixtureDraw">Draw Team</button>
+            </div>
+            <p id="fixtureLatest"></p>
+        </div>
+        <form id="fixtureForm">
+            <details class="card" id="fixturePlaceholders">
+                <summary><h3>Team Placeholders <span class="fixture-count" id="fixtureSlotCount"></span></h3></summary>
+                <p>Choose Random or reserve a team for a specific round. Reserved teams are revealed in their assigned round.</p>
+                <div id="fixtureSlots"></div>
+                <button type="button" class="btn btn-outline btn-sm" id="fixtureAddSlot">+ Add Placeholder</button>
+            </details>
+            <div class="card">
+                <div class="fixture-tools">
+                    <h3>Match Schedule <span class="fixture-count" id="fixtureMatchCount"></span></h3>
+                    <button type="button" class="btn btn-outline" id="fixtureAddMatch">+ Add Match</button>
+                </div>
+                <div class="fixture-table">
+                    <table class="teams-table">
+                        <thead><tr><th>Match No.</th><th>Date (optional)</th><th>Time</th><th>Venue</th><th>Team A</th><th>Team B</th><th id="fixtureActions">Actions</th></tr></thead>
+                        <tbody id="fixtureMatches"></tbody>
+                    </table>
+                </div>
+                <p id="fixtureEmpty">No matches yet. Select Add Match to start the schedule.</p>
+                <div class="fixture-tools fixture-save">
+                    <button class="btn btn-gold" id="fixtureSave">Save and Publish Fixture</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+<link rel="stylesheet" href="/fixture-admin.css">
+<script src="/fixture-admin.js?v=5"></script>
 
 <!-- TAB: Sponsors -->
 <div class="tab-content" id="tab-sponsors">
@@ -2755,6 +2813,7 @@ async function loadEvents() {
     applyActiveEventSettings();
     renderActiveEventSelector();
     renderEvents();
+    if (document.getElementById('tab-fixtures').classList.contains('active')) initFixtures();
     if (document.getElementById('tab-sponsors').classList.contains('active')) initSponsorManager();
     renderEventSettingsSection();
     fbBroadcastEvents();
@@ -2909,6 +2968,7 @@ function renderEvents() {
                         ${bUrl ? `<button class="btn btn-sm" style="background:#F1F5F9;color:var(--slate-800);font-weight:600;" onclick="openImageViewer('${esc(bUrl)}', '${esc(ev.eventName || ev.eventCode)} — Tournament Banner', '${esc(driveView)}')">👁️ Banner</button>` : ''}
                         <button class="btn btn-sm" style="background:var(--slate-200);color:var(--slate-800);font-weight:600;" onclick="showEditEventView('${esc(ev.eventCode)}')">Edit</button>
                         <button type="button" class="btn btn-outline btn-sm" data-event="${encodeURIComponent(ev.eventCode)}" onclick="switchTab('sponsors',decodeURIComponent(this.dataset.event))">Manage Sponsors</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-event="${encodeURIComponent(ev.eventCode)}" onclick="switchTab('fixtures',decodeURIComponent(this.dataset.event))">Manage Fixtures</button>
                         <a href="public-dashboard.html?event=${encodeURIComponent(ev.eventCode)}" target="_blank" class="btn btn-sm" style="background:rgba(37,99,235,0.08);color:var(--primary);text-decoration:none;display:inline-flex;align-items:center;font-weight:600;">Public Screen</a>
                         ${ev.auctionMode === 'offline' ? '' : `<a href="team-view.html?event=${encodeURIComponent(ev.eventCode)}" target="_blank" class="btn btn-sm" style="background:rgba(37,99,235,0.08);color:var(--primary);text-decoration:none;display:inline-flex;align-items:center;font-weight:600;">Team Portal</a>`}
                         <button class="btn btn-danger btn-sm" onclick="deleteEvent('${esc(ev.eventCode)}')">Delete</button>
@@ -4479,6 +4539,7 @@ function switchTab(tab, eventCode) {
         renderAuctionStatusBar();
         renderAuctionLog();
     }
+    if (tab === 'fixtures') initFixtures(eventCode);
     if (tab === 'sponsors') initSponsorManager(eventCode);
     if (tab === 'players') {
         renderPlayersTable();

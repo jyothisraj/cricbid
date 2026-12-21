@@ -264,6 +264,12 @@ function doPost(e) {
       case 'resetAuction':
         result = resetAuction(data.eventCode);
         break;
+      case 'loadFixture':
+      case 'saveFixture':
+      case 'drawFixture':
+      case 'resetFixture':
+        result = manageFixture_(data);
+        break;
       case 'listSponsors':
       case 'getSponsorLogo':
       case 'addSponsor':
@@ -1524,6 +1530,84 @@ function uploadFile(data) {
     url: publicUrl,
     viewUrl: driveViewUrl
   };
+}
+
+// Keep pending assignments in Script Properties. Only completed rounds go to the display.
+function manageFixture_(data) {
+  const props = PropertiesService.getScriptProperties();
+  const secret = props.getProperty('FIXTURE_ADMIN_CODE') || getSettings().settings.access_code;
+  if (!secret || secret !== data.adminCode) return { authRequired: true, error: 'Invalid fixture admin code.' };
+  const code = String(data.eventCode || '').trim().toUpperCase();
+  const event = getEvents().events.find(e => e.eventCode === code);
+  if (!code || !event) throw new Error('Tournament not found.');
+  const key = 'fixture:' + code;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const saved = props.getProperty(key);
+    let state = saved ? JSON.parse(Utilities.ungzip(Utilities.newBlob(
+      Utilities.base64Decode(saved), 'application/x-gzip')).getDataAsString()) : null;
+    const names = new Map();
+    for (const team of getTeams('').teams) {
+      if ([code, 'ALL'].includes(team.eventCode)) names.set(team.teamName.toLowerCase(), team.teamName);
+    }
+    const teams = Array.from(names.values()).sort((a,b) => a.localeCompare(b));
+    if (!state) state = { revision: 0, matches: [], draws: [], teams, slots: teams.map((_, i) =>
+      ({ label: 'Team ' + (i + 1), reserved: '' })) };
+    if (data.action !== 'loadFixture') {
+      if (data.revision !== state.revision) throw new Error('Another admin updated this fixture. Reload before continuing.');
+      state = updateFixture_(state, data, teams);
+      state.revision++;
+      const packed = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(state))).getBytes());
+      if (packed.length > 9000) throw new Error('Fixture exceeds the available storage. Shorten match or venue details.');
+      props.setProperty(key, packed);
+    }
+    return { state, teams, eventName: event.eventName };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function updateFixture_(state, data, teams) {
+  const text = value => String(value || '').trim();
+  if (data.action === 'resetFixture') return { ...state, draws: [] };
+  if (data.action === 'saveFixture') {
+    if (state.draws.length) throw new Error('Reset the draw before editing the fixture.');
+    const slots = data.slots.map(s => ({ label: text(s.label), reserved: text(s.reserved) }));
+    if (slots.length < 2 || slots.length > teams.length) throw new Error('Use at least two slots and no more than the registered teams.');
+    if (slots.some(s => !s.label) || new Set(slots.map(s => s.label.toLowerCase())).size !== slots.length)
+      throw new Error('Give each placeholder a unique name.');
+    const reserved = slots.map(s => s.reserved).filter(Boolean);
+    if (reserved.some(name => !teams.includes(name)) || new Set(reserved).size !== reserved.length)
+      throw new Error('Each reserved team must be registered and assigned only once.');
+    const matches = data.matches.map(m => ({
+      number: text(m.number), date: text(m.date), time: text(m.time), venue: text(m.venue), a: m.a, b: m.b
+    }));
+    const valid = i => Number.isInteger(i) && i >= 0 && i < slots.length;
+    if (!matches.length || matches.some(m => !m.number || !m.time || !m.venue || !valid(m.a) || !valid(m.b) || m.a === m.b))
+      throw new Error('Enter a match number, time, venue and two different placeholders for every match.');
+    if (new Set(matches.map(m => m.number.toLowerCase())).size !== matches.length)
+      throw new Error('Match numbers must be unique.');
+    return { ...state, slots, matches, teams };
+  }
+  const slot = data.slot;
+  if (data.action !== 'drawFixture' || !state.matches.length || !Number.isInteger(slot) ||
+      !state.slots[slot] || state.draws.some(d => d.slot === slot))
+    throw new Error('Select an undrawn placeholder from a saved fixture.');
+  const reserved = state.slots[slot].reserved;
+  const blocked = new Set([...state.slots.map(s => s.reserved), ...state.draws.map(d => d.team)]);
+  const pool = state.teams.filter(name => !blocked.has(name));
+  const team = reserved || pool[Math.floor(Math.random() * pool.length)];
+  if (!team) throw new Error('No eligible teams remain.');
+  const draws = [...state.draws, { slot, team, preset: !!reserved }];
+  if (state.slots.length === draws.length + 1 && state.teams.length === draws.length + 1) {
+    const last = state.slots.findIndex((_, i) => !draws.some(d => d.slot === i));
+    const remaining = state.teams.find(name => !draws.some(d => d.team === name));
+    const preset = state.slots[last].reserved;
+    if (!remaining || (preset && preset !== remaining)) throw new Error('Check the last team assignment.');
+    draws.push({ slot: last, team: remaining, preset: !!preset, automatic: true });
+  }
+  return { ...state, draws };
 }
 
 function manageSponsors(data) {

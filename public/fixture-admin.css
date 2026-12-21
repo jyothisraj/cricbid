@@ -1,0 +1,88 @@
+#tab-fixtures .fixture-tools,
+#tab-fixtures .fixture-picker,
+#tab-fixtures h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+#tab-fixtures h3 { margin: 0 auto 0 0; }
+#tab-fixtures .fixture-picker {
+    gap: 6px;
+    font-size: .8rem;
+    color: var(--slate-600);
+    font-weight: 600;
+    max-width: 100%;
+}
+#fixtureEvent { max-width: 100%; padding: 8px 12px; font-size: .85rem; font-weight: 600; }
+#fixturePublic { text-decoration: none; }
+#tab-fixtures .fixture-count {
+    font: 700 .78rem 'Plus Jakarta Sans', sans-serif;
+    color: var(--primary);
+    background: var(--primary-subtle);
+    padding: 3px 10px;
+    border-radius: 12px;
+    letter-spacing: normal;
+}
+#tab-fixtures p { color: var(--slate-600); font-size: .87rem; margin-top: 12px; line-height: 1.5; }
+#tab-fixtures p:empty, #tab-fixtures [hidden] { display: none; }
+#tab-fixtures #fixtureLatest { font-weight: 700; color: var(--primary); }
+#tab-fixtures .fixture-draw {
+    align-items: flex-end;
+    margin-top: 18px;
+    padding: 14px;
+    background: var(--slate-50);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+.fixture-draw .form-group { flex: 1 1 200px; min-width: 0; }
+#fixtureDraw { min-height: 42px; }
+#fixturePlaceholders summary { cursor: pointer; display: flex; align-items: center; gap: 10px; list-style: none; }
+#fixturePlaceholders summary::-webkit-details-marker { display: none; }
+#fixturePlaceholders summary::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border: solid var(--primary);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin-right: 6px;
+}
+#fixturePlaceholders[open] summary::after { transform: rotate(225deg); }
+#fixtureSlots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+    gap: 12px;
+    margin: 18px 0;
+}
+#fixtureSlots > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+    gap: 8px;
+    align-items: center;
+    padding: 10px;
+    background: var(--slate-50);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: .88rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+#fixtureForm input, #fixtureForm select { width: 100%; min-width: 0; padding: 9px 10px; font-size: .85rem; }
+#fixtureForm .fixture-table { overflow-x: auto; margin-top: 14px; }
+#fixtureMatches td { padding: 10px 7px; }
+#fixtureMatches input, #fixtureMatches select { min-width: 130px; }
+#fixtureMatches td:first-child input { min-width: 64px; }
+#fixtureMatches td:last-child, #fixtureActions { text-align: right; }
+#tab-fixtures .fixture-save { justify-content: flex-end; margin-top: 16px; }
+#tab-fixtures #fixtureEmpty { text-align: center; padding: 20px 0; color: var(--slate-500); }
+#tab-fixtures .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
+#fixtureForm input:disabled, #fixtureForm select:disabled { background: var(--slate-100); color: var(--slate-700); }
+#fixtureForm .fixture-remove { color: var(--red); }
+#fixtureForm .fixture-remove:hover { background: var(--red-subtle); border-color: var(--red-border); }
+@media (max-width: 640px) {
+    #tab-fixtures .card { padding: 16px; }
+    #tab-fixtures .fixture-picker, #fixtureEvent, #fixtureDraw, #fixtureSave { width: 100%; }
+    #fixtureSlots > div { grid-template-columns: minmax(0, 1fr) auto; }
+    #fixtureSlots input { grid-column: 1 / -1; }
+}

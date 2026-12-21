@@ -5,6 +5,7 @@ import PublicDashboard from './pages/PublicDashboard';
 import PlayerExplorer from './pages/PlayerExplorer';
 import PlayerStatsEditor from './pages/PlayerStatsEditor';
 import SponsorFooter from './components/SponsorFooter';
+import FixtureRaffle from './pages/FixtureRaffle';
 import Admin from './pages/Admin';
 import { getDb } from './services/api';
 
@@ -105,6 +106,9 @@ export default function App() {
   const showSponsors = route === 'players' || isSpectator;
   const paramEventCode = segments[1] || queryParams.get('event') || queryParams.get('code') || 'ESL2026';
 
+  if (route === 'raffle' && segments[1]) {
+    return <ErrorBoundary key={currentPath}><FixtureRaffle eventCode={segments[1].toUpperCase()} /></ErrorBoundary>;
+  }
   if (route === 'stream' && segments[1]) {
     return <ErrorBoundary key={currentPath}><AuctionScreen stream eventCode={paramEventCode.toUpperCase()} /></ErrorBoundary>;
   }
