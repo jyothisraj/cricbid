@@ -107,7 +107,11 @@ export default function App() {
   const paramEventCode = segments[1] || queryParams.get('event') || queryParams.get('code') || 'ESL2026';
 
   if (route === 'raffle' && segments[1]) {
-    return <ErrorBoundary key={currentPath}><FixtureRaffle eventCode={segments[1].toUpperCase()} /></ErrorBoundary>;
+    const raffleEventCode = segments[1].toUpperCase();
+    return <ErrorBoundary key={currentPath}>
+      <FixtureRaffle eventCode={raffleEventCode} />
+      <SponsorFooter eventCode={raffleEventCode} />
+    </ErrorBoundary>;
   }
   if (route === 'stream' && segments[1]) {
     return <ErrorBoundary key={currentPath}><AuctionScreen stream eventCode={paramEventCode.toUpperCase()} /></ErrorBoundary>;

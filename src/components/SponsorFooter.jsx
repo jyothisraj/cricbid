@@ -14,7 +14,7 @@ export default function SponsorFooter({ eventCode }) {
     const header = document.querySelector('nav.glass-header');
     const viewport = space.querySelector('.sponsor-window');
     function resize() {
-      space.style.setProperty('--bar-height', header.getBoundingClientRect().height + 'px');
+      if (header) space.style.setProperty('--bar-height', header.getBoundingClientRect().height + 'px');
       const width = viewport.clientWidth;
       const capacity = Math.max(1, Math.min(5, Math.floor((width + 10) / 230)));
       space.style.setProperty('--tile-width', ((width + 10) / capacity - 10) + 'px');
@@ -22,7 +22,7 @@ export default function SponsorFooter({ eventCode }) {
     }
     resize();
     const observer = new ResizeObserver(resize);
-    observer.observe(header);
+    if (header) observer.observe(header);
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [items.length]);

@@ -9,13 +9,13 @@ function kickoff({ date, time }) {
   return [day, (Number(h) % 12 || 12) + ':' + m + (Number(h) >= 12 ? ' PM' : ' AM')].filter(Boolean).join(' · ');
 }
 
-function RaffleStage({ round, label, preset, remaining, duration, elapsed, stopIndex, winner }) {
+function RaffleStage({ round, label, remaining, duration, elapsed, stopIndex, winner }) {
   const progress = elapsed / duration;
   const target = winner ? remaining.indexOf(winner) : stopIndex;
   const index = reelIndex(remaining.length, target, elapsed, duration);
   return <div className="draw-overlay">
     <section className="draw-stage">
-      <small>Round {round} · {preset ? 'Preassigned reveal' : 'Team raffle'}</small>
+      <small>Round {round}. Team Raffle</small>
       <h2>{label}</h2>
       <div className="draw-reel" aria-hidden="true">
         <strong key={index}>{remaining[index]}</strong>
@@ -91,7 +91,7 @@ export default function FixtureRaffle({ eventCode }) {
   return <main className="raffle">
     {spinning && <RaffleStage {...spin} elapsed={elapsed} round={round}
       winner={results[round - 1]?.team}
-      preset={spin.preset ?? results.at(-1)?.preset} label={slots[spin.slot ?? results.at(-1)?.slot]} />}
+      label={slots[spin.slot ?? results.at(-1)?.slot]} />}
     {!spinning && round > results.length && <p role="status">Waiting for the result of round {round}…</p>}
     <header>
       <div><small>Fixture raffle · {eventCode}</small><h1>{eventName || 'Team draw'}</h1></div>
@@ -103,7 +103,6 @@ export default function FixtureRaffle({ eventCode }) {
         <section className="raffle-result" aria-live="polite">
           <small>{latest ? 'Round ' + (automatic ? draws.length - 1 : draws.length) + ' · ' + slots[latest.slot] : 'Opening round'}</small>
           <h2 key={draws.length}>{latest?.team || 'Waiting for the first draw'}</h2>
-          {latest && <span>{latest.preset ? 'Preassigned team' : 'Random draw'}</span>}
           {automatic && <p>Automatically assigned · {slots[automatic.slot]} → <strong>{automatic.team}</strong></p>}
         </section>
         <section>
