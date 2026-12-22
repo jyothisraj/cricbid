@@ -65,7 +65,8 @@ html:has(.cast), body:has(.cast) { overflow:hidden; margin:0; }
 .cast-teams .cast-line { font-weight:650; }
 .cast-logo { width:1.9em; height:1.9em; border-radius:.35em; flex:none; }
 .cast-line b:nth-child(2) { color:var(--gold); }
-.cast-line b:nth-child(3) { color:var(--mint); }
+.cast-line b:nth-child(3) { color:#38bdf8; }
+.cast-line b:nth-child(4) { color:var(--mint); }
 .cast-line.leading { background:#1c3543; box-shadow:inset .2em 0 var(--mint); }
 @media (max-aspect-ratio: 1/1) {
   .cast { grid-template:12% 34% minmax(0,1fr) / minmax(0,1fr); font-size:1.8vw; }

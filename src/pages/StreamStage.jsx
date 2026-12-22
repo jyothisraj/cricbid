@@ -74,19 +74,21 @@ function TeamBoard({ tournament, teams, allPlayers, soldList, leader }) {
   const offset = Math.floor((page % pages) / rowPages) * 4;
   const visible = rows.slice(start, start + 12);
   const rounds = columns.slice(offset, offset + 4);
-  const tracks = 'minmax(0, 2.6fr) 1.5fr 1fr' + (rounds.length ? ' repeat(' + rounds.length + ', 1fr)' : '');
+  const tracks = 'minmax(0, 2.6fr) repeat(2, minmax(6em, 1.35fr)) 4em' +
+    (rounds.length ? ' repeat(' + rounds.length + ', minmax(0, .75fr))' : '');
   return <section className="cast-board" style={{ '--tracks': tracks, '--rows': visible.length || 1 }}>
     <header>Franchise leaderboard <small>{pages > 1 ? (page % pages + 1) + ' / ' + pages : rounds.length ? 'Round purchases' : ''}</small></header>
-    <div className="cast-line cast-head"><span>Team</span><span>Purse</span><span>Squad</span>
+    <div className="cast-line cast-head"><span>Team</span><span>Purse</span><span>Max Bid</span><span>Squad</span>
       {rounds.map(r => <span key={r.id}>{r.name}</span>)}</div>
     <div className="cast-teams">
-      {visible.map(({team, counts, size}) =>
+      {visible.map(({team, counts, size, capacity, maxBid}) =>
         <div key={team.teamName} className={'cast-line' + (leader === team.teamName ? ' leading' : '')}>
           <div><div className="cast-logo"><ImageWithFallback src={team.logoUrl} alt={team.teamName}
             size="w100" fontSize=".75em" style={{ objectFit: 'contain' }} /></div>
             <span>{team.teamName}</span></div>
           <b>{money(team.purseRemaining)}</b>
-          <b>{size} / {team.maxPlayers || tournament.maxPlayers || 11}</b>
+          <b>{money(maxBid)}</b>
+          <b>{size} / {capacity}</b>
           {rounds.map(r => <span key={r.id}>{counts.get(r.id) || 0}</span>)}
         </div>)}
       {!rows.length && <p>Waiting for teams</p>}

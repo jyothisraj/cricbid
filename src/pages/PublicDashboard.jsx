@@ -296,11 +296,12 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
           </h3>
 
           <div style={{ overflowX: 'auto' }}>
-            <table className="custom-table">
+            <table className="custom-table spectator-leaderboard">
               <thead>
                 <tr>
                   <th>Team</th>
                   <th>Purse</th>
+                  <th>Max Bid</th>
                   <th>Squad</th>
                   {leaderboard.columns.map(round => (
                     <th key={round.id} scope="col" style={{ textAlign: 'center' }}>{round.name}</th>
@@ -308,8 +309,7 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
                 </tr>
               </thead>
               <tbody>
-                {leaderboard.rows.map(({ team: t, counts, size: totalSquad }) => {
-                  const maxSquad = parseInt(t.maxPlayers) || tournament?.maxPlayers || 11;
+                {leaderboard.rows.map(({ team: t, counts, size: totalSquad, capacity: maxSquad, maxBid }) => {
 
                   return (
                     <tr key={t.teamName} style={{ cursor: 'pointer' }} onClick={() => setSelectedTeamFilter(t.teamName)}>
@@ -327,6 +327,7 @@ export default function PublicDashboard({ stream = false, eventCode = 'ESL2026',
                         <span>{t.teamName}</span>
                       </td>
                       <td style={{ color: '#F59E0B', fontWeight: 700 }}>{formatNum(t.purseRemaining)}</td>
+                      <td style={{ color: '#38BDF8', fontWeight: 700 }}>{formatNum(maxBid)}</td>
                       <td style={{ color: '#10B981', fontWeight: 600 }}>{totalSquad} / {maxSquad}</td>
                       {leaderboard.columns.map(round => (
                         <td key={round.id} style={{ textAlign: 'center', fontWeight: 700 }}>

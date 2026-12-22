@@ -5,6 +5,7 @@ function members(list, legacy) {
 }
 
 export function standings(event, teams, players, sales) {
+  const minimum = Number(event.minPlayerValue) || 10000;
   const rounds = (event.playerCategories || []).filter(rule => rule.roundId && rule.roundId !== 'non-category');
   const columns = rounds.map(r => ({ id: String(r.roundId), name: r.name }));
   const people = new Map();
@@ -32,7 +33,13 @@ export function standings(event, teams, players, sales) {
         if (matchedRules.includes(label)) counts.set(id, (counts.get(id) || 0) + 1);
       }
     }
-    return { team, counts, size: squad.size };
+    const capacity = Number(team.maxPlayers) || Number(event.maxPlayers) || 11;
+    const vacancies = capacity - squad.size;
+    // Reserve the minimum price for every vacancy after the current purchase.
+    const maxBid = vacancies > 0
+      ? Math.max(0, (Number(team.purseRemaining) || 0) - (vacancies - 1) * minimum)
+      : 0;
+    return { team, counts, size: squad.size, capacity, maxBid };
   });
   return { rows, columns };
 }

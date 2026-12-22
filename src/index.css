@@ -272,6 +272,16 @@ label {
   vertical-align: middle;
 }
 
+.spectator-leaderboard :is(th, td) {
+  padding-inline: clamp(4px, .55vw, 10px);
+}
+.spectator-leaderboard :is(th, td):not(:first-child) {
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.spectator-leaderboard td:first-child span { overflow-wrap: anywhere; }
+
 .custom-table tr:hover td {
   background: rgba(255, 255, 255, 0.02);
 }
