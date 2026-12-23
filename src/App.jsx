@@ -183,20 +183,6 @@ export default function App() {
         flexWrap: 'wrap'
       }}>
         <span>CricBid © 2026 — Modern Multi-Tournament Live Cricket Auction System.</span>
-        <button 
-          onClick={() => navigate('/admin')}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'var(--slate-500)',
-            cursor: 'pointer',
-            fontSize: '0.78rem',
-            textDecoration: 'underline',
-            padding: 0
-          }}
-        >
-          ⚙️ Admin Console
-        </button>
       </footer>}
       {showSponsors && <SponsorFooter key={paramEventCode} eventCode={paramEventCode} />}
     </div>
